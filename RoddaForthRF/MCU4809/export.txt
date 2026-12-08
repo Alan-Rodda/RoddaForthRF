@@ -1,0 +1,12 @@
+EXPORT-V2
+MakeDef "ADD2"
+0 LIT 1
+4 LIT 2
+8 +
+10 EXIT
+
+MakeDef "DOUBLE"
+0 DUP
+2 +
+4 EXIT
+END-EXPORT

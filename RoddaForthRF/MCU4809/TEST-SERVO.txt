@@ -1,0 +1,17 @@
+Enter these separately, allowing movement to finish between commands.
+SERVO-INIT .
+SERVO@ .
+1400 SERVO-US .
+1600 SERVO-US .
+1500 SERVO-US .
+SERVO-OFF .
+SERVO@ .
+Expected outputs: -1, 1500, -1, -1, -1, -1, 0.
+
+Read-only diagnostics while initialized:
+96 C@ .       main clock source register (low two bits must be 0)
+97 C@ .       main clock prescaler register (17 is reset-default divide by 6)
+4738 C@ .     oscillator fuse (low two bits: 1=16MHz, 2=20MHz)
+
+After resetting, run KEYS-INIT . and OLED-INIT . before their respective tests.
+Servo pulses should continue while using either peripheral and the terminal.

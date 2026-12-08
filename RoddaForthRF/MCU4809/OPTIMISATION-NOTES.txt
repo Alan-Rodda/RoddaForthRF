@@ -1,0 +1,67 @@
+Stack pointer addressing optimisation, based on supplied MCU4809.zip (26 Nov 2026).
+Changed 03_startup_radio_compiler.inc: POP_CELL, debug top access, LOOP_RUNTIME, PLUS_LOOP_RUNTIME.
+Changed 04_threading_dictionary_helpers.inc: EXIT_RUNTIME.
+Changed 05_flash_primitives.inc: SWAP, NIP, TUCK. Existing ROT retained.
+Removed 18 single-word instructions (36 bytes of code). Fixed .org gaps mean final Flash end moves by only 9 words (18 bytes), as measured by source verifier.
+No changes to trampoline, IP representation, dictionary format, or stack checks.
+Updated verify_oled.py VM to support pre-decrement LD/ST. Added verify_stack_optimisations.py.
+PASS: verify_threading.py, verify_oled.py, verify_servo.py, verify_stack_optimisations.py.
+These are source-level VM tests, not AVRASM2 assembly or hardware validation.
+Debug build outputs intentionally removed: rebuild in Microchip Studio before uploading.
+The original archive and historical v0.8p archive are unchanged.
+
+v0.9s PAIRED-OPT
+----------------
+Applied the validated paired trampoline optimisations
+from the separate benchmark repository.
+
+- Simplified RAM continuation address decoding.
+- Reused the advanced encoded instruction pointer.
+- Reverse-order RAM token fetching.
+- Direct entry into RAM colon definitions.
+- Retained the original 2048-byte RAM dictionary.
+- No benchmark instrumentation introduced.
+- No peripheral routines changed.
+
+Measured benchmark improvements over v0.9r:
+
+BDO:       86 ->  77 cycles
+BADD:     202 -> 175 cycles
+BCALL:    204 -> 161 cycles
+BFLASH:   233 -> 215 cycles
+BRAM:     317 -> 256 cycles
+
+Average execution speed increase: 17.2%.
+
+Refer to the RoddaForthRF-Benchmarks repository for
+raw measurements, methodology and validation results.
+
+Production functional regression testing completed
+successfully on 30 November 2026.
+
+Validated:
+- Core Flash and RAM threading.
+- Nested colon definitions.
+- Variables and constants.
+- Conditional execution and looping.
+- Early termination.
+- Compiler error handling and recovery.
+- Stack underflow protection.
+- Full 2048-byte dictionary address range.
+- Dictionary overflow protection.
+- nRF24 wireless communication.
+- OLED display.
+- Push-button input.
+- Servo control.
+- PANEL integration.
+- Dictionary export and PC conversion.
+- Execution of exported definitions from Flash.
+
+Outstanding observations:
+- Flash S" string-address support is not implemented.
+- PANEL leaves two Boolean success flags on the stack.
+
+No regressions attributable to the paired trampoline
+optimisations were identified during testing.
+
+v0.9s PAIRED-OPT approved as the stable production baseline.

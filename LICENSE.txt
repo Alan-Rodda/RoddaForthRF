@@ -1,0 +1,31 @@
+RoddaForthRF Non-Commercial Licence Version 1.0
+
+Copyright (c) 2026 Alan Rodda. All rights reserved.
+
+1.  Permission
+
+Permission is granted, free of charge, to any person obtaining a copy of the software and associated documentation (the Software), to use, study, reproduce, modify and redistribute the Software solely for non-commercial purposes, subject to the conditions below.
+
+2.  Non-commercial use
+
+Non-commercial use means use not primarily intended for commercial advantage or monetary compensation. Personal experimentation, hobby projects, non-commercial research and education are permitted. Commercial use, including incorporation into commercial products or services, paid consultancy, and internal business use for commercial advantage, requires prior written permission from the copyright holder.
+
+3.  Redistribution
+
+Redistribution of the Software, in source or binary form, with or without modification, is permitted only for non-commercial purposes. Redistributions must retain this copyright notice and the full text of this licence. Modified versions must clearly identify that changes have been made and must not imply endorsement by the original author. Recipients must receive the same permissions and restrictions for the portions covered by this licence.
+
+4.  Commercial licensing
+
+Commercial use, sale, sublicensing for commercial purposes, or other commercial exploitation of the Software is prohibited unless separately authorised in writing by the copyright holder. All rights not expressly granted are reserved.
+
+5.  Scope
+
+This licence applies to original material owned by the copyright holder in the RoddaForthRF project, including firmware, supporting tools, documentation and benchmark implementations. Third-party material remains subject to its respective licences. No patent or trademark rights are expressly granted.
+
+6.  Termination
+
+The permissions granted by this licence terminate automatically upon breach of its conditions.
+
+7.  Disclaimer
+
+THE SOFTWARE IS PROVIDED AS IS, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE COPYRIGHT HOLDER SHALL NOT BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.

@@ -1,0 +1,9 @@
+Existing terminal project: replace Program.cs and add ExportSupport.cs.
+Keep appsettings.json beside the executable. Build as normal in Visual Studio.
+
+Optional standalone .NET 8 build from the package root:
+  dotnet build Terminal/RoddaForthTerminal.csproj
+  dotnet run --project Terminal/RoddaForthTerminal.csproj -- COM5
+
+The terminal prompts once for the Microchip Studio firmware source folder.
+Do not select the Terminal folder: select the folder containing main.asm.

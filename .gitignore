@@ -1,0 +1,39 @@
+# Microchip Studio build output
+Debug/
+Release/
+/RoddaForthRF-Benchmarks/
+
+# User-specific settings
+*.atsuo
+*.suo
+*.user
+*.userprefs
+
+# Visual Studio caches
+.vs/
+
+# Generated AVR build files
+*.obj
+*.o
+*.elf
+*.hex
+*.eep
+*.lss
+*.map
+*.lst
+*.srec
+
+# Temporary files
+*.tmp
+*.bak
+# Generated files
+obj/
+bin/
+Exports/
+*.componentinfo.xml
+
+# Generated files
+obj/
+bin/
+Exports/
+*.componentinfo.xml
