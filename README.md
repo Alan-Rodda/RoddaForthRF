@@ -61,3 +61,10 @@ Please refer to LICENSE.txt for the terms and conditions
 governing the use of this software.
 
 Copyright Alan Rodda.
+
+## Hackaday Project
+
+Further technical details, project development and a
+video demonstration are available on Hackaday:
+
+[RoddaForth - Wireless Forth on AVR](https://hackaday.io/project/207390-roddaforth-wireless-forth-on-avr)
