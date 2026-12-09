@@ -468,8 +468,10 @@ internal static class FlashExportConverter
                 if (include.Success)
                 {
                     string name = include.Groups[1].Value;
-                    if (!name.Equals("m4809def.inc", StringComparison.OrdinalIgnoreCase)) Walk(Path.Combine(Path.GetDirectoryName(path), name));
+                    if (!name.Equals("m4809def.inc", StringComparison.OrdinalIgnoreCase) && !name.Equals("m328pdef.inc", StringComparison.OrdinalIgnoreCase))
+                      Walk(Path.Combine(Path.GetDirectoryName(path), name));
                     continue;
+      
                 }
                 var definition = Regex.Match(line, "^(MakeDef|RuntimeName)\\s+\"([^\"]+)\"$");
                 if (definition.Success) { pendingName = definition.Groups[2].Value.ToUpperInvariant(); continue; }

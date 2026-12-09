@@ -1,0 +1,200 @@
+# Memory primitives, little endian, unaligned cells, CREATE, CONSTANT and underflow. Writes confined to allocated RAM.
+# Reset target before running.
+#TIMEOUT 120000
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok
+
+> VARIABLE MV
+< ok
+
+> MV @ .
+< 0 ok
+
+> 4660 MV !
+< ok
+
+> MV @ .
+< 4660 ok
+
+> MV C@ .
+< 52 ok
+
+> MV 1 + C@ .
+< 18 ok
+
+> 255 MV C!
+< ok
+
+> MV @ .
+< 4863 ok
+
+> 128 MV 1 + C!
+< ok
+
+> MV @ .
+< -32513 ok
+
+> -1 MV !
+< ok
+
+> MV C@ .
+< 255 ok
+
+> MV 1 + C@ .
+< 255 ok
+
+> MV @ .
+< -1 ok
+
+> 256 MV C!
+< ok
+
+> MV C@ .
+< 0 ok
+
+> MV @ .
+< -256 ok
+
+> CREATE MB 4 ALLOT
+< ok
+
+> 4660 MB 1 + !
+< ok
+
+> MB 1 + @ .
+< 4660 ok
+
+> MB 1 + C@ .
+< 52 ok
+
+> MB 2 + C@ .
+< 18 ok
+
+> CREATE MC 123 , -456 ,
+< ok
+
+> MC @ .
+< 123 ok
+
+> MC 2 + @ .
+< -456 ok
+
+> CREATE MD 65 C, 255 C,
+< ok
+
+> MD C@ .
+< 65 ok
+
+> MD 1 + C@ .
+< 255 ok
+
+> 1234 CONSTANT MK
+< ok
+
+> MK .
+< 1234 ok
+
+> : MREAD MV @ ;
+< ok
+
+> MREAD .
+< -256 ok
+
+> @
+< stack underflow
+< ok
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok
+
+> C@
+< stack underflow
+< ok
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok
+
+> !
+< stack underflow
+< ok
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok
+
+> C!
+< stack underflow
+< ok
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok
+
+> 123 !
+< stack underflow
+< ok
+
+> .
+< 123 ok
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok
+
+> 123 C!
+< stack underflow
+< ok
+
+> .
+< 123 ok
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok
+
+> 0 MV !
+< ok
+
+> MV @ .
+< 0 ok
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok
+

@@ -1,0 +1,77 @@
+# Signed division, MOD and error recovery
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok
+
+> -17 5 / .
+< -3 ok
+
+> 17 -5 / .
+< -3 ok
+
+> -17 -5 / .
+< 3 ok
+
+> -17 5 MOD .
+< -2 ok
+
+> 17 -5 MOD .
+< 2 ok
+
+> -17 -5 MOD .
+< -2 ok
+
+> -32768 1 / .
+< -32768 ok
+
+> -32768 2 / .
+< -16384 ok
+
+> 32767 -1 / .
+< -32767 ok
+
+> -32768 3 MOD .
+< -2 ok
+
+> 10 0 /
+< division by zero
+< ok
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok
+
+> 21 DOUBLE .
+< 42 ok
+
+> 10 0 MOD
+< division by zero
+< ok
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok
+
+> 17 5 MOD .
+< 2 ok
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok

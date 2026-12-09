@@ -11,6 +11,14 @@ RESET:
     sts radio_ready, temp
     sts tx_output_len, temp
     sts tx_echo_len, temp
+    sts rf_tx_ok, temp
+    sts rf_tx_ok+1, temp
+    sts rf_tx_fail, temp
+    sts rf_tx_fail+1, temp
+    sts rf_tx_seq, temp
+    sts rf_tx_attempts, temp
+    sts rf_tx_drop, temp
+    sts rf_tx_drop+1, temp
     sts rx_head, temp
     sts rx_tail, temp
     sts rx_overflow, temp
@@ -408,13 +416,16 @@ RX_NOT_RESET:
 RX_DATA_TYPE:
     lds count, rx_pending_len
     tst count
-    breq RX_SERVICE_DONE
+    breq RX_SERVICE_DONE_JMP
     cpi count, 17
-    brsh RX_SERVICE_DONE
+    brsh RX_SERVICE_DONE_JMP
     lds temp, rx_payload_width
     subi temp, 3
     cp temp, count
-    brne RX_SERVICE_DONE
+    breq RX_DATA_VALID
+RX_SERVICE_DONE_JMP:
+    rjmp RX_SERVICE_DONE
+RX_DATA_VALID:
     lds temp, rx_seq_valid
     tst temp
     breq RX_SEQ_NEW
@@ -431,7 +442,7 @@ RX_SEQ_NEW:
     dec temp
     andi temp, 31
     cp temp, count
-    brlo RX_SERVICE_DONE
+    brlo RX_SERVICE_DONE_JMP
     ldi ZL, low(rx_packet_buf)
     ldi ZH, high(rx_packet_buf)
 RX_BATCH_ENQUEUE:
@@ -459,6 +470,8 @@ RX_SESSION_RESET:
     clr temp
     sts rx_seq_valid, temp
 RX_SEND_APP_ACK:
+    ldi ticks, 1
+    call DELAY_MS
     rcall RADIO_TX_BEGIN
     rcall RADIO_TX_ACK
     ldi ticks, 1
@@ -570,16 +583,34 @@ BURST_WAIT_TX:
     rjmp BURST_TX_FAILED
     rjmp BURST_WAIT_TX
 BURST_TX_DONE:
+    lds temp, rf_tx_ok
+    inc temp
+    sts rf_tx_ok, temp
+    brne BURST_TX_DONE_COUNTED
+    lds temp, rf_tx_ok+1
+    inc temp
+    sts rf_tx_ok+1, temp
+BURST_TX_DONE_COUNTED:
     ldi regnum, 0x07
     ldi value, 0x20
     call WRITE_REG
+    clc
     ret
 BURST_TX_FAILED:
+    lds temp, rf_tx_fail
+    inc temp
+    sts rf_tx_fail, temp
+    brne BURST_TX_FAILED_COUNTED
+    lds temp, rf_tx_fail+1
+    inc temp
+    sts rf_tx_fail+1, temp
+BURST_TX_FAILED_COUNTED:
     ldi regnum, 0x07
     ldi value, 0x10
     call WRITE_REG
     ldi temp, 0xE1
     call COMMAND
+    sec
     ret
 
 ; Return to PRX once after entire message.
@@ -616,15 +647,20 @@ RADIO_OUTPUT_APPEND:
     breq RADIO_OUTPUT_FLUSH
     ret
 
-; Send [RF_OUTPUT, length, 0, bytes...] in one PTX session.
+; Send [RF_OUTPUT, length, sequence, bytes...] in one PTX session.
 ; Same clobber contract as the original RADIO_SEND.
 RADIO_OUTPUT_FLUSH:
     lds temp, tx_output_len
     tst temp
-    breq RADIO_OUTPUT_EMPTY
+    brne RADIO_OUTPUT_NONEMPTY
+    ret
+RADIO_OUTPUT_NONEMPTY:
     push XL
     push XH
     call RADIO_TX_BEGIN
+    ldi temp, 3
+    sts rf_tx_attempts, temp
+RADIO_OUTPUT_RETRY:
     call CSN_LOW
     ldi temp, 0xA0
     call SPI_BYTE
@@ -633,7 +669,7 @@ RADIO_OUTPUT_FLUSH:
     lds flags, tx_output_len
     mov temp, flags
     call SPI_BYTE
-    clr temp
+    lds temp, rf_tx_seq
     call SPI_BYTE
     ldi XL, low(tx_output_buf)
     ldi XH, high(tx_output_buf)
@@ -643,6 +679,11 @@ RADIO_OUTPUT_LOAD:
     dec flags
     brne RADIO_OUTPUT_LOAD
     call RADIO_TX_LAUNCH
+    brcc RADIO_OUTPUT_FINISH
+    call RADIO_RETRY_FAILED
+    brcc RADIO_OUTPUT_RETRY
+RADIO_OUTPUT_FINISH:
+    call RADIO_ADVANCE_SEQ
     ldi ticks, 1
     call DELAY_MS
     call RADIO_TX_END
@@ -699,15 +740,20 @@ RADIO_ECHO_APPEND:
     breq RADIO_ECHO_FLUSH
     ret
 
-; Send [RF_ECHO, length, 0, bytes...] using the existing TX timing.
+; Send [RF_ECHO, length, sequence, bytes...] using the existing TX timing.
 ; MAIN also flushes on an empty dequeue (e.g. ignored trailing input).
 RADIO_ECHO_FLUSH:
     lds temp, tx_echo_len
     tst temp
-    breq RADIO_ECHO_EMPTY
+    brne RADIO_ECHO_NONEMPTY
+    ret
+RADIO_ECHO_NONEMPTY:
     push XL
     push XH
     call RADIO_TX_BEGIN
+    ldi temp, 3
+    sts rf_tx_attempts, temp
+RADIO_ECHO_RETRY:
     call CSN_LOW
     ldi temp, 0xA0
     call SPI_BYTE
@@ -716,7 +762,7 @@ RADIO_ECHO_FLUSH:
     lds flags, tx_echo_len
     mov temp, flags
     call SPI_BYTE
-    clr temp
+    lds temp, rf_tx_seq
     call SPI_BYTE
     ldi XL, low(tx_echo_buf)
     ldi XH, high(tx_echo_buf)
@@ -726,6 +772,11 @@ RADIO_ECHO_LOAD:
     dec flags
     brne RADIO_ECHO_LOAD
     call RADIO_TX_LAUNCH
+    brcc RADIO_ECHO_FINISH
+    call RADIO_RETRY_FAILED
+    brcc RADIO_ECHO_RETRY
+RADIO_ECHO_FINISH:
+    call RADIO_ADVANCE_SEQ
     ldi ticks, 1
     call DELAY_MS
     call RADIO_TX_END
@@ -733,6 +784,34 @@ RADIO_ECHO_LOAD:
     pop XH
     pop XL
 RADIO_ECHO_EMPTY:
+    ret
+
+ ; Failed hardware attempt: retain software buffer and sequence.
+; Carry clear = retry, carry set = exhausted (count dropped packet).
+RADIO_RETRY_FAILED:
+    lds temp, rf_tx_attempts
+    dec temp
+    sts rf_tx_attempts, temp
+    breq RADIO_RETRY_EXHAUSTED
+    ldi ticks, 2
+    call DELAY_MS
+    clc
+    ret
+RADIO_RETRY_EXHAUSTED:
+    lds temp, rf_tx_drop
+    inc temp
+    sts rf_tx_drop, temp
+    brne RADIO_RETRY_DROP_DONE
+    lds temp, rf_tx_drop+1
+    inc temp
+    sts rf_tx_drop+1, temp
+RADIO_RETRY_DROP_DONE:
+    sec
+    ret
+RADIO_ADVANCE_SEQ:
+    lds temp, rf_tx_seq
+    inc temp
+    sts rf_tx_seq, temp
     ret
 
  ; Error-message radio entry: Z = Flash byte pointer, r25:r24 =
@@ -2613,7 +2692,7 @@ ADDRESS_TX:
 ADDRESS_RX:
     .db "1Node", 0
 MESSAGE:
-    .db "Forth RF ATmega4809 v0.10a TICKS",13,10,0
+    .db "Forth RF ATmega4809 v0.10c RF-RETRY",13,10,0
 MSG_OK:
     .db " ok",13,10,0,0
 MSG_DICT_FULL:

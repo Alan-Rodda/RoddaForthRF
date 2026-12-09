@@ -22,6 +22,8 @@ internal static class Program
     // Only capture character echoes while an actual paste batch is outstanding.
     // Forth prompts and results must never enter the echo FIFO.
     private static volatile bool captureEcho = false;
+    private static bool captureTestResponse;
+    private static readonly System.Text.StringBuilder testResponse = new System.Text.StringBuilder();
     private static readonly object outputLock = new object();
     private static readonly System.Text.StringBuilder outputLine = new System.Text.StringBuilder();
     private static readonly AutoResetEvent lineFinished = new AutoResetEvent(false);
@@ -33,6 +35,48 @@ internal static class Program
     private static int displayedInputLength = 0; // Characters shown for the current manual input line.
     private static readonly System.Collections.Generic.Queue<byte> pendingManualEchoes =
         new System.Collections.Generic.Queue<byte>();
+
+    private static readonly object traceLock = new object();
+    private static readonly System.Collections.Generic.Queue<byte> sentTrace = new System.Collections.Generic.Queue<byte>();
+    private static readonly System.Collections.Generic.Queue<byte> receivedTrace = new System.Collections.Generic.Queue<byte>();
+    private static readonly System.Collections.Generic.Queue<byte> suppressedTrace = new System.Collections.Generic.Queue<byte>();
+    private static long sentCount, receivedCount, suppressedCount;
+    private static volatile bool diagnosticPending;
+    private static bool diagnosticReading;
+    private static readonly System.Text.StringBuilder diagnosticText = new System.Text.StringBuilder();
+
+    private static void TraceByte(System.Collections.Generic.Queue<byte> queue, ref long count, byte value)
+    {
+        lock (traceLock)
+        {
+            if (queue.Count == 64) queue.Dequeue();
+            queue.Enqueue(value);
+            count++;
+        }
+    }
+
+    private static string TraceLine(string label, long count, System.Collections.Generic.Queue<byte> queue)
+        => label + count + ": " + string.Join(" ", queue.Select(b => b.ToString("X2")));
+
+    private static void ShowDiagnosticReport()
+    {
+        string pending;
+        lock (inputLock)
+            pending = string.Join(" ", pendingManualEchoes.Select(b => b.ToString("X2")));
+        lock (outputLock)
+        {
+            Console.WriteLine();
+            Console.Write(diagnosticText.ToString());
+            Console.WriteLine("[PC BYTE TRACE]");
+            lock (traceLock)
+            {
+                Console.WriteLine(TraceLine("Manual bytes sent: ", sentCount, sentTrace));
+                Console.WriteLine(TraceLine("Raw target bytes received: ", receivedCount, receivedTrace));
+                Console.WriteLine(TraceLine("Manual keys suppressed: ", suppressedCount, suppressedTrace));
+            }
+            Console.WriteLine("Pending manual echoes: " + pending);
+        }
+    }
 
     private static void ApplyConfirmedEcho(byte value)
     {
@@ -80,11 +124,18 @@ internal static class Program
                 }
                 bool deleting = value == 8 || value == 127;
                 if ((deleting && projectedLength == 0) || (!deleting && projectedLength >= 254))
+                {
+                    TraceByte(suppressedTrace, ref suppressedCount, value);
                     return true;
+                }
                 pendingManualEchoes.Enqueue(value);
             }
         }
-        if (SendByte(port, value)) return true;
+        if (SendByte(port, value))
+        {
+            TraceByte(sentTrace, ref sentCount, value);
+            return true;
+        }
         ResetConfirmedInput();
         return false;
     }
@@ -111,7 +162,7 @@ internal static class Program
     {
            
         Console.Clear();
-        Console.WriteLine("Rodda Forth PC Terminal v0.8n");
+        Console.WriteLine("Rodda Forth PC Terminal v0.8s RF-TRACE");
         if (!ClipboardReader.Clear())
             Console.WriteLine("Warning: could not clear the clipboard.");
         Console.WriteLine();
@@ -193,7 +244,7 @@ internal static class Program
             port.RtsEnable = false;
             try { port.Open(); }
             catch (Exception ex) { Console.WriteLine("Open failed: " + ex.Message); return; }
-            Console.WriteLine("(Connected to " + portName + ") F2: paste; Ctrl+]: exit.");
+            Console.WriteLine("(Connected to " + portName + ") F2: paste; F3: test file; F5: bridge diagnostics; Ctrl+]: exit.");
             Console.WriteLine();
             exportService = new TerminalExportService(firmwareDirectory, captureDirectory, settings.Export.TimeoutMs, PrintExportStatus);
             Task receive = Task.Run(() => ReceiveLoop(port));
@@ -208,6 +259,19 @@ internal static class Program
                         string pasted = ClipboardReader.ReadText();
                         if (pasted == null) Console.WriteLine("\nClipboard unavailable.");
                         else SendPastedText(port, pasted);
+                        continue;
+                    }
+                    if (key.Key == ConsoleKey.F3)
+                    {
+                        RunTestFile(port);
+                        continue;
+                    }
+                    if (key.Key == ConsoleKey.F5)
+                    {
+                        if (diagnosticPending) { Console.WriteLine("\nDiagnostic request still pending."); continue; }
+                        diagnosticPending = true;
+                        try { port.Write(new byte[] { 0, 0 }, 0, 2); }
+                        catch (Exception ex) { diagnosticPending = false; Console.WriteLine("\nDiagnostic request failed: " + ex.Message); }
                         continue;
                     }
                     byte value;
@@ -237,18 +301,36 @@ internal static class Program
                 int n = port.ReadByte();
                 if (n < 0) continue;
                 byte value = (byte)n;
+                // F5 reports are locally framed by NUL bytes, not Forth output.
+                if (diagnosticPending && value == 0)
+                {
+                    if (!diagnosticReading) { diagnosticText.Clear(); diagnosticReading = true; }
+                    else { diagnosticReading = false; ShowDiagnosticReport(); diagnosticPending = false; }
+                    continue;
+                }
+                if (diagnosticReading)
+                {
+                    if (diagnosticText.Length < 8192) diagnosticText.Append((char)value);
+                    continue;
+                }
+                TraceByte(receivedTrace, ref receivedCount, value);
                 // 0x1E is a silent line-complete notification sent by
                 // Nano Every only when compile_mode remains active.
                 // Consume it before display, line parsing and echo capture.
                 if (value == 0x1E)
                 {
-                    if (pasteActive) lineFinished.Set();
+                    lock (outputLock)
+                    {
+                        if (captureTestResponse) testResponse.Append("\n[COMPILE]\n");
+                        if (pasteActive) lineFinished.Set();
+                    }
                     continue;
                 }
                 if (pasteActive)
                 {
                     lock (outputLock)
                     {
+                        if (captureTestResponse) testResponse.Append((char)value);
                         if (value == 10)
                         {
                             // Completed interpreted line or closing semicolon.
@@ -351,7 +433,147 @@ internal static class Program
         catch (Exception ex) { Console.WriteLine("\nSend error: " + ex.Message); running = false; return false; }
     }
 
-    private static bool SendPastedText(SerialPort port, string pasted)
+    private static string NormalizeTestResponse(string value)
+    {
+        // Ignore whitespace differences, but preserve every non-whitespace token.
+        return System.Text.RegularExpressions.Regex.Replace(value.Trim(), @"\s+", " ");
+    }
+
+    private static void RunTestFile(SerialPort port)
+    {
+        lock (inputLock)
+        {
+            if (confirmedInput.Length != 0 || pendingManualEchoes.Count != 0)
+            {
+                Console.WriteLine("\nFinish or clear the current input line first.");
+                return;
+            }
+        }
+        Console.Write("\nTest filename: ");
+        string path = (Console.ReadLine() ?? "").Trim().Trim('"');
+        if (path.Length == 0) return;
+        try
+        {
+            path = Path.GetFullPath(path);
+            var cases = new System.Collections.Generic.List<(string Command, string Expected, int Line, int TimeoutMs)>();
+            string command = null;
+            var expected = new System.Collections.Generic.List<string>();
+            int lineNo = 0, commandLine = 0;
+            int timeoutMs = LineTimeoutMs, commandTimeoutMs = LineTimeoutMs;
+            foreach (string raw in File.ReadAllLines(path))
+            {
+                lineNo++;
+                string line = raw.Trim();
+                if (line.StartsWith("#TIMEOUT", StringComparison.OrdinalIgnoreCase))
+                {
+                    string[] parts = line.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length != 2 || !parts[0].Equals("#TIMEOUT", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Invalid timeout directive at line " + lineNo);
+                    if (parts[1].Equals("DEFAULT", StringComparison.OrdinalIgnoreCase)) timeoutMs = LineTimeoutMs;
+                    else if (!int.TryParse(parts[1], out timeoutMs) || timeoutMs <= 0)
+                        throw new InvalidDataException("Invalid timeout at line " + lineNo);
+                    continue;
+                }
+                if (line.Length == 0 || line.StartsWith("#")) continue;
+                if (line.StartsWith(">"))
+                {
+                    if (command != null)
+                    {
+                        if (expected.Count == 0) throw new InvalidDataException("Missing expected response at line " + commandLine);
+                        cases.Add((command, string.Join("\n", expected), commandLine, commandTimeoutMs));
+                    }
+                    command = line.Substring(1).Trim();
+                    commandLine = lineNo;
+                    commandTimeoutMs = timeoutMs;
+                    expected.Clear();
+                    if (command.Length == 0 || command.Length > 254 || command.Any(c => c < 32 || c > 126))
+                        throw new InvalidDataException("Invalid command at line " + lineNo);
+                }
+                else if (line.StartsWith("<") && command != null)
+                    expected.Add(line.Substring(1).Trim());
+                else throw new InvalidDataException("Invalid test syntax at line " + lineNo);
+            }
+            if (command != null)
+            {
+                if (expected.Count == 0) throw new InvalidDataException("Missing expected response at line " + commandLine);
+                cases.Add((command, string.Join("\n", expected), commandLine, commandTimeoutMs));
+            }
+            if (cases.Count == 0) throw new InvalidDataException("No test commands found.");
+            string logPath = Path.Combine(Path.GetDirectoryName(path),
+                Path.GetFileNameWithoutExtension(path) + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".log");
+            using (var log = new StreamWriter(logPath))
+            {
+                log.AutoFlush = true;
+                int passed = 0, failed = 0, errors = 0;
+                var timer = System.Diagnostics.Stopwatch.StartNew();
+                log.WriteLine("Test: " + path + " | " + DateTime.Now.ToString("O"));
+                foreach (var item in cases)
+                {
+                    if (!running) break;
+                    log.WriteLine("> " + item.Command);
+                    lock (outputLock) testResponse.Clear();
+                    log.WriteLine("Execution timeout (ms): " + item.TimeoutMs);
+                    var commandTimer = System.Diagnostics.Stopwatch.StartNew();
+                    bool completed = SendPastedText(port, item.Command, true, item.TimeoutMs);
+                    commandTimer.Stop();
+                    string duration = commandTimer.Elapsed.TotalSeconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) + " s";
+                    log.WriteLine("Duration: " + duration);
+                    string actual;
+                    lock (outputLock) actual = testResponse.ToString();
+                    log.WriteLine("Expected: " + item.Expected);
+                    log.WriteLine("Actual: " + actual);
+                    if (!completed)
+                    {
+                        errors++;
+                        Console.WriteLine("[ERROR] Communication or completion failure. Reset target before retrying. (" + duration + ")");
+                        log.WriteLine("ERROR: communication or completion failure");
+                        break;
+                    }
+                    if (NormalizeTestResponse(actual) != NormalizeTestResponse(item.Expected))
+                    {
+                        failed++;
+                        Console.WriteLine("[FAIL] " + item.Command + " | Expected: " + NormalizeTestResponse(item.Expected) + " | Actual: " + NormalizeTestResponse(actual) + " (" + duration + ")");
+                        log.WriteLine("FAIL");
+                        break;
+                    }
+                    passed++;
+                    Console.WriteLine("[PASS] " + item.Command + " (" + duration + ")");
+                    log.WriteLine("PASS (" + duration + ")");
+                }
+                string summary = $"Passed: {passed}; Failed: {failed}; Errors: {errors}; Not run: {cases.Count - passed - failed - errors}; Duration: {timer.Elapsed}";
+                Console.WriteLine(summary);
+                log.WriteLine(summary);
+            }
+            Console.WriteLine("Test log: " + logPath);
+        }
+        catch (Exception ex) { Console.WriteLine("Test error: " + ex.Message); }
+    }
+
+    private static bool WaitForTestResponse(int timeoutMs)
+    {
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        long nextProgress = 5000;
+        while (running)
+        {
+            long remaining = timeoutMs - timer.ElapsedMilliseconds;
+            if (remaining <= 0) return lineFinished.WaitOne(0);
+            if (lineFinished.WaitOne((int)Math.Min(100, remaining))) return true;
+            if (Console.KeyAvailable && Console.ReadKey(true).Key == ConsoleKey.Escape)
+            {
+                Console.WriteLine("\n[ABORT] Waiting cancelled. Target may still be executing; reset before retrying.");
+                return false;
+            }
+            if (timer.ElapsedMilliseconds >= nextProgress)
+            {
+                lock (outputLock)
+                    Console.WriteLine($"\n[WAIT] {timer.Elapsed.TotalSeconds:F0} s / {timeoutMs / 1000.0:F1} s (Esc to cancel waiting)");
+                nextProgress += 5000;
+            }
+        }
+        return false;
+    }
+
+    private static bool SendPastedText(SerialPort port, string pasted, bool test = false, int? testTimeoutMs = null)
     {
         string[] lines = pasted.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
         int count = lines.Length;
@@ -418,6 +640,15 @@ internal static class Program
                     captureEcho = false;
                     while (echoes.TryTake(out _)) { }
                 }
+                if (test)
+                {
+                    lock (outputLock)
+                    {
+                        testResponse.Clear();
+                        outputLine.Clear();
+                        captureTestResponse = true;
+                    }
+                }
                 if (!SendByte(port, 13)) return false;
                 // Wait until Forth finishes interpreting this line before sending
                 // another line. This also prevents the previous ' ok' from
@@ -425,15 +656,16 @@ internal static class Program
                 bool exporting = line.Trim().Equals("EXPORT", StringComparison.OrdinalIgnoreCase) ||
                     line.TrimStart().StartsWith("EXPORT ", StringComparison.OrdinalIgnoreCase);
                 int responseTimeoutMs = exporting ? Math.Max(LineTimeoutMs, ExportTimeoutMs) : LineTimeoutMs;
-                if (!lineFinished.WaitOne(responseTimeoutMs))
+                if (test && testTimeoutMs.HasValue) responseTimeoutMs = testTimeoutMs.Value;
+                if (!(test ? WaitForTestResponse(responseTimeoutMs) : lineFinished.WaitOne(responseTimeoutMs)))
                 {
-                    Console.WriteLine($"\nPaste stopped: no Forth line response after line {i + 1}.");
+                    Console.WriteLine($"\nPaste stopped: no Forth line completion accepted after line {i + 1}.");
                     return false;
                 }
             }
             return true;
         }
-        finally { captureEcho = false; pasteActive = false; while (echoes.TryTake(out _)) { } }
+        finally { lock (outputLock) captureTestResponse = false; captureEcho = false; pasteActive = false; while (echoes.TryTake(out _)) { } }
     }
 
 }

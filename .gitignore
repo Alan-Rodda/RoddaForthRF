@@ -37,3 +37,12 @@ obj/
 bin/
 Exports/
 *.componentinfo.xml
+
+@'
+
+# Generated files and development backups
+*.log
+bin/
+obj/
+Program-Old*.cs
+'@ | Add-Content .gitignore

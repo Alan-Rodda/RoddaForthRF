@@ -1,0 +1,29 @@
+# Run after resetting the target with an empty data stack.
+> .S
+< <0>
+< ok
+> R.S
+< [ ]
+< ok
+> : STT1 123 ;
+< ok
+> : STT2 STT1 7 + ;
+< ok
+> : STT3 STT2 DOUBLE ;
+< ok
+> STT1 .
+< 123 ok
+> STT2 .
+< 130 ok
+> STT3 .
+< 260 ok
+> : STLOOP 0 1000 0 DO STT3 + LOOP ;
+< ok
+> STLOOP .
+< -2144 ok
+> .S
+< <0>
+< ok
+> R.S
+< [ ]
+< ok

@@ -15,6 +15,12 @@ tx_output_len: .byte 1
 tx_output_buf: .byte RF_OUTPUT_MAX
 tx_echo_len: .byte 1
 tx_echo_buf: .byte RF_ECHO_MAX
+.org 0x28E0
+rf_tx_ok: .byte 2       ; successful hardware transmissions
+rf_tx_fail: .byte 2     ; MAX_RT events
+rf_tx_seq: .byte 1      ; shared output/echo packet sequence
+rf_tx_attempts: .byte 1 ; remaining hardware launch attempts
+rf_tx_drop: .byte 2     ; packets exhausted after software retries
 ; Forth memory
 .org 0x2900
 tib: .byte 256

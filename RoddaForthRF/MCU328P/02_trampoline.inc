@@ -1,3187 +1,521 @@
+; Mirrored paired slots; Flash WORD address = SRAM BYTE address.
 .cseg
-.org 0x0000
+.org 0
     jmp RESET
-; ATmega328P interrupt vector table: 26 vectors total (0..25),
-; each vector occupies two Flash words. RESET is vector 0.
-; No interrupts are enabled in the unfinished 328 target.
-.if TARGET_MCU == 328
-.org 0x0002
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x0004
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x0006
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x0008
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x000A
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x000C
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x000E
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x0010
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x0012
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x0014
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x0016
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x0018
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x001A
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x001C
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x001E
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x0020
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x0022
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x0024
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x0026
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x0028
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x002A
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x002C
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x002E
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x0030
-    jmp MCU328_UNEXPECTED_IRQ
-.org 0x0032
-MCU328_UNEXPECTED_IRQ:
-    cli
-    rjmp MCU328_UNEXPECTED_IRQ
-.endif
-.if TARGET_MCU == 4809
-; Select trampoline size without moving the original 0x3000 SRAM/Flash mapping.
-.if RAM_DICT_SIZE == 2048
-; 2 KB continuous mirrored SRAM thread space: 0x3000..0x37FF.
-; Every even Flash WORD address maps to the same SRAM BYTE address.
-; Entry cells contain 0xFFFF (not a valid executable XT on this device).
-; Dispatch gates at either end keep RJMP within +/-2048 words.
-.org FLASH_TRAMPOLINE_LOW_GATE
+.org 0x05FE
 RAM_LOW_GATE:
     jmp RAM_SLOT_GATE
-.org 0x3000
+.org RAM_DICT_BASE
 RAM_ENTRY_SLOT:
-.org 0x3000
     rjmp RAM_LOW_GATE
-.org 0x3002
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3004
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3006
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3008
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x300A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x300C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x300E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3010
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3012
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3014
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3016
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3018
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x301A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x301C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x301E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3020
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3022
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3024
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3026
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3028
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x302A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x302C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x302E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3030
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3032
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3034
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3036
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3038
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x303A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x303C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x303E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3040
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3042
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3044
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3046
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3048
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x304A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x304C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x304E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3050
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3052
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3054
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3056
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3058
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x305A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x305C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x305E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3060
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3062
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3064
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3066
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3068
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x306A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x306C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x306E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3070
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3072
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3074
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3076
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3078
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x307A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x307C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x307E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3080
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3082
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3084
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3086
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3088
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x308A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x308C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x308E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3090
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3092
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3094
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3096
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3098
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x309A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x309C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x309E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30A0
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30A2
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30A4
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30A6
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30A8
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30AA
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30AC
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30AE
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30B0
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30B2
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30B4
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30B6
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30B8
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30BA
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30BC
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30BE
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30C0
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30C2
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30C4
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30C6
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30C8
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30CA
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30CC
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30CE
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30D0
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30D2
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30D4
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30D6
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30D8
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30DA
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30DC
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30DE
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30E0
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30E2
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30E4
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30E6
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30E8
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30EA
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30EC
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30EE
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30F0
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30F2
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30F4
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30F6
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30F8
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30FA
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30FC
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x30FE
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3100
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3102
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3104
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3106
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3108
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x310A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x310C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x310E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3110
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3112
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3114
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3116
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3118
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x311A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x311C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x311E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3120
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3122
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3124
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3126
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3128
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x312A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x312C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x312E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3130
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3132
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3134
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3136
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3138
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x313A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x313C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x313E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3140
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3142
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3144
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3146
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3148
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x314A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x314C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x314E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3150
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3152
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3154
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3156
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3158
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x315A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x315C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x315E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3160
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3162
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3164
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3166
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3168
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x316A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x316C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x316E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3170
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3172
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3174
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3176
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3178
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x317A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x317C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x317E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3180
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3182
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3184
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3186
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3188
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x318A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x318C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x318E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3190
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3192
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3194
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3196
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x3198
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x319A
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x319C
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x319E
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31A0
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31A2
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31A4
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31A6
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31A8
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31AA
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31AC
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31AE
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31B0
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31B2
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31B4
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31B6
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31B8
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31BA
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31BC
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31BE
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31C0
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31C2
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31C4
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31C6
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31C8
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31CA
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31CC
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31CE
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31D0
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31D2
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31D4
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31D6
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31D8
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31DA
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31DC
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31DE
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31E0
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31E2
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31E4
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31E6
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31E8
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31EA
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31EC
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31EE
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31F0
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31F2
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31F4
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31F6
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31F8
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31FA
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31FC
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org 0x31FE
+    .dw RAM_NEXT_HANDLER
     rjmp RAM_LOW_GATE
-.org FLASH_TRAMPOLINE_HIGH_GATE
-    rjmp RAM_LOW_GATE
-.org 0x3202
-    rjmp RAM_LOW_GATE
-.org 0x3204
-    rjmp RAM_LOW_GATE
-.org 0x3206
-    rjmp RAM_LOW_GATE
-.org 0x3208
-    rjmp RAM_LOW_GATE
-.org 0x320A
-    rjmp RAM_LOW_GATE
-.org 0x320C
-    rjmp RAM_LOW_GATE
-.org 0x320E
-    rjmp RAM_LOW_GATE
-.org 0x3210
-    rjmp RAM_LOW_GATE
-.org 0x3212
-    rjmp RAM_LOW_GATE
-.org 0x3214
-    rjmp RAM_LOW_GATE
-.org 0x3216
-    rjmp RAM_LOW_GATE
-.org 0x3218
-    rjmp RAM_LOW_GATE
-.org 0x321A
-    rjmp RAM_LOW_GATE
-.org 0x321C
-    rjmp RAM_LOW_GATE
-.org 0x321E
-    rjmp RAM_LOW_GATE
-.org 0x3220
-    rjmp RAM_LOW_GATE
-.org 0x3222
-    rjmp RAM_LOW_GATE
-.org 0x3224
-    rjmp RAM_LOW_GATE
-.org 0x3226
-    rjmp RAM_LOW_GATE
-.org 0x3228
-    rjmp RAM_LOW_GATE
-.org 0x322A
-    rjmp RAM_LOW_GATE
-.org 0x322C
-    rjmp RAM_LOW_GATE
-.org 0x322E
-    rjmp RAM_LOW_GATE
-.org 0x3230
-    rjmp RAM_LOW_GATE
-.org 0x3232
-    rjmp RAM_LOW_GATE
-.org 0x3234
-    rjmp RAM_LOW_GATE
-.org 0x3236
-    rjmp RAM_LOW_GATE
-.org 0x3238
-    rjmp RAM_LOW_GATE
-.org 0x323A
-    rjmp RAM_LOW_GATE
-.org 0x323C
-    rjmp RAM_LOW_GATE
-.org 0x323E
-    rjmp RAM_LOW_GATE
-.org 0x3240
-    rjmp RAM_LOW_GATE
-.org 0x3242
-    rjmp RAM_LOW_GATE
-.org 0x3244
-    rjmp RAM_LOW_GATE
-.org 0x3246
-    rjmp RAM_LOW_GATE
-.org 0x3248
-    rjmp RAM_LOW_GATE
-.org 0x324A
-    rjmp RAM_LOW_GATE
-.org 0x324C
-    rjmp RAM_LOW_GATE
-.org 0x324E
-    rjmp RAM_LOW_GATE
-.org 0x3250
-    rjmp RAM_LOW_GATE
-.org 0x3252
-    rjmp RAM_LOW_GATE
-.org 0x3254
-    rjmp RAM_LOW_GATE
-.org 0x3256
-    rjmp RAM_LOW_GATE
-.org 0x3258
-    rjmp RAM_LOW_GATE
-.org 0x325A
-    rjmp RAM_LOW_GATE
-.org 0x325C
-    rjmp RAM_LOW_GATE
-.org 0x325E
-    rjmp RAM_LOW_GATE
-.org 0x3260
-    rjmp RAM_LOW_GATE
-.org 0x3262
-    rjmp RAM_LOW_GATE
-.org 0x3264
-    rjmp RAM_LOW_GATE
-.org 0x3266
-    rjmp RAM_LOW_GATE
-.org 0x3268
-    rjmp RAM_LOW_GATE
-.org 0x326A
-    rjmp RAM_LOW_GATE
-.org 0x326C
-    rjmp RAM_LOW_GATE
-.org 0x326E
-    rjmp RAM_LOW_GATE
-.org 0x3270
-    rjmp RAM_LOW_GATE
-.org 0x3272
-    rjmp RAM_LOW_GATE
-.org 0x3274
-    rjmp RAM_LOW_GATE
-.org 0x3276
-    rjmp RAM_LOW_GATE
-.org 0x3278
-    rjmp RAM_LOW_GATE
-.org 0x327A
-    rjmp RAM_LOW_GATE
-.org 0x327C
-    rjmp RAM_LOW_GATE
-.org 0x327E
-    rjmp RAM_LOW_GATE
-.org 0x3280
-    rjmp RAM_LOW_GATE
-.org 0x3282
-    rjmp RAM_LOW_GATE
-.org 0x3284
-    rjmp RAM_LOW_GATE
-.org 0x3286
-    rjmp RAM_LOW_GATE
-.org 0x3288
-    rjmp RAM_LOW_GATE
-.org 0x328A
-    rjmp RAM_LOW_GATE
-.org 0x328C
-    rjmp RAM_LOW_GATE
-.org 0x328E
-    rjmp RAM_LOW_GATE
-.org 0x3290
-    rjmp RAM_LOW_GATE
-.org 0x3292
-    rjmp RAM_LOW_GATE
-.org 0x3294
-    rjmp RAM_LOW_GATE
-.org 0x3296
-    rjmp RAM_LOW_GATE
-.org 0x3298
-    rjmp RAM_LOW_GATE
-.org 0x329A
-    rjmp RAM_LOW_GATE
-.org 0x329C
-    rjmp RAM_LOW_GATE
-.org 0x329E
-    rjmp RAM_LOW_GATE
-.org 0x32A0
-    rjmp RAM_LOW_GATE
-.org 0x32A2
-    rjmp RAM_LOW_GATE
-.org 0x32A4
-    rjmp RAM_LOW_GATE
-.org 0x32A6
-    rjmp RAM_LOW_GATE
-.org 0x32A8
-    rjmp RAM_LOW_GATE
-.org 0x32AA
-    rjmp RAM_LOW_GATE
-.org 0x32AC
-    rjmp RAM_LOW_GATE
-.org 0x32AE
-    rjmp RAM_LOW_GATE
-.org 0x32B0
-    rjmp RAM_LOW_GATE
-.org 0x32B2
-    rjmp RAM_LOW_GATE
-.org 0x32B4
-    rjmp RAM_LOW_GATE
-.org 0x32B6
-    rjmp RAM_LOW_GATE
-.org 0x32B8
-    rjmp RAM_LOW_GATE
-.org 0x32BA
-    rjmp RAM_LOW_GATE
-.org 0x32BC
-    rjmp RAM_LOW_GATE
-.org 0x32BE
-    rjmp RAM_LOW_GATE
-.org 0x32C0
-    rjmp RAM_LOW_GATE
-.org 0x32C2
-    rjmp RAM_LOW_GATE
-.org 0x32C4
-    rjmp RAM_LOW_GATE
-.org 0x32C6
-    rjmp RAM_LOW_GATE
-.org 0x32C8
-    rjmp RAM_LOW_GATE
-.org 0x32CA
-    rjmp RAM_LOW_GATE
-.org 0x32CC
-    rjmp RAM_LOW_GATE
-.org 0x32CE
-    rjmp RAM_LOW_GATE
-.org 0x32D0
-    rjmp RAM_LOW_GATE
-.org 0x32D2
-    rjmp RAM_LOW_GATE
-.org 0x32D4
-    rjmp RAM_LOW_GATE
-.org 0x32D6
-    rjmp RAM_LOW_GATE
-.org 0x32D8
-    rjmp RAM_LOW_GATE
-.org 0x32DA
-    rjmp RAM_LOW_GATE
-.org 0x32DC
-    rjmp RAM_LOW_GATE
-.org 0x32DE
-    rjmp RAM_LOW_GATE
-.org 0x32E0
-    rjmp RAM_LOW_GATE
-.org 0x32E2
-    rjmp RAM_LOW_GATE
-.org 0x32E4
-    rjmp RAM_LOW_GATE
-.org 0x32E6
-    rjmp RAM_LOW_GATE
-.org 0x32E8
-    rjmp RAM_LOW_GATE
-.org 0x32EA
-    rjmp RAM_LOW_GATE
-.org 0x32EC
-    rjmp RAM_LOW_GATE
-.org 0x32EE
-    rjmp RAM_LOW_GATE
-.org 0x32F0
-    rjmp RAM_LOW_GATE
-.org 0x32F2
-    rjmp RAM_LOW_GATE
-.org 0x32F4
-    rjmp RAM_LOW_GATE
-.org 0x32F6
-    rjmp RAM_LOW_GATE
-.org 0x32F8
-    rjmp RAM_LOW_GATE
-.org 0x32FA
-    rjmp RAM_LOW_GATE
-.org 0x32FC
-    rjmp RAM_LOW_GATE
-.org 0x32FE
-    rjmp RAM_LOW_GATE
-.org 0x3300
-    rjmp RAM_LOW_GATE
-.org 0x3302
-    rjmp RAM_LOW_GATE
-.org 0x3304
-    rjmp RAM_LOW_GATE
-.org 0x3306
-    rjmp RAM_LOW_GATE
-.org 0x3308
-    rjmp RAM_LOW_GATE
-.org 0x330A
-    rjmp RAM_LOW_GATE
-.org 0x330C
-    rjmp RAM_LOW_GATE
-.org 0x330E
-    rjmp RAM_LOW_GATE
-.org 0x3310
-    rjmp RAM_LOW_GATE
-.org 0x3312
-    rjmp RAM_LOW_GATE
-.org 0x3314
-    rjmp RAM_LOW_GATE
-.org 0x3316
-    rjmp RAM_LOW_GATE
-.org 0x3318
-    rjmp RAM_LOW_GATE
-.org 0x331A
-    rjmp RAM_LOW_GATE
-.org 0x331C
-    rjmp RAM_LOW_GATE
-.org 0x331E
-    rjmp RAM_LOW_GATE
-.org 0x3320
-    rjmp RAM_LOW_GATE
-.org 0x3322
-    rjmp RAM_LOW_GATE
-.org 0x3324
-    rjmp RAM_LOW_GATE
-.org 0x3326
-    rjmp RAM_LOW_GATE
-.org 0x3328
-    rjmp RAM_LOW_GATE
-.org 0x332A
-    rjmp RAM_LOW_GATE
-.org 0x332C
-    rjmp RAM_LOW_GATE
-.org 0x332E
-    rjmp RAM_LOW_GATE
-.org 0x3330
-    rjmp RAM_LOW_GATE
-.org 0x3332
-    rjmp RAM_LOW_GATE
-.org 0x3334
-    rjmp RAM_LOW_GATE
-.org 0x3336
-    rjmp RAM_LOW_GATE
-.org 0x3338
-    rjmp RAM_LOW_GATE
-.org 0x333A
-    rjmp RAM_LOW_GATE
-.org 0x333C
-    rjmp RAM_LOW_GATE
-.org 0x333E
-    rjmp RAM_LOW_GATE
-.org 0x3340
-    rjmp RAM_LOW_GATE
-.org 0x3342
-    rjmp RAM_LOW_GATE
-.org 0x3344
-    rjmp RAM_LOW_GATE
-.org 0x3346
-    rjmp RAM_LOW_GATE
-.org 0x3348
-    rjmp RAM_LOW_GATE
-.org 0x334A
-    rjmp RAM_LOW_GATE
-.org 0x334C
-    rjmp RAM_LOW_GATE
-.org 0x334E
-    rjmp RAM_LOW_GATE
-.org 0x3350
-    rjmp RAM_LOW_GATE
-.org 0x3352
-    rjmp RAM_LOW_GATE
-.org 0x3354
-    rjmp RAM_LOW_GATE
-.org 0x3356
-    rjmp RAM_LOW_GATE
-.org 0x3358
-    rjmp RAM_LOW_GATE
-.org 0x335A
-    rjmp RAM_LOW_GATE
-.org 0x335C
-    rjmp RAM_LOW_GATE
-.org 0x335E
-    rjmp RAM_LOW_GATE
-.org 0x3360
-    rjmp RAM_LOW_GATE
-.org 0x3362
-    rjmp RAM_LOW_GATE
-.org 0x3364
-    rjmp RAM_LOW_GATE
-.org 0x3366
-    rjmp RAM_LOW_GATE
-.org 0x3368
-    rjmp RAM_LOW_GATE
-.org 0x336A
-    rjmp RAM_LOW_GATE
-.org 0x336C
-    rjmp RAM_LOW_GATE
-.org 0x336E
-    rjmp RAM_LOW_GATE
-.org 0x3370
-    rjmp RAM_LOW_GATE
-.org 0x3372
-    rjmp RAM_LOW_GATE
-.org 0x3374
-    rjmp RAM_LOW_GATE
-.org 0x3376
-    rjmp RAM_LOW_GATE
-.org 0x3378
-    rjmp RAM_LOW_GATE
-.org 0x337A
-    rjmp RAM_LOW_GATE
-.org 0x337C
-    rjmp RAM_LOW_GATE
-.org 0x337E
-    rjmp RAM_LOW_GATE
-.org 0x3380
-    rjmp RAM_LOW_GATE
-.org 0x3382
-    rjmp RAM_LOW_GATE
-.org 0x3384
-    rjmp RAM_LOW_GATE
-.org 0x3386
-    rjmp RAM_LOW_GATE
-.org 0x3388
-    rjmp RAM_LOW_GATE
-.org 0x338A
-    rjmp RAM_LOW_GATE
-.org 0x338C
-    rjmp RAM_LOW_GATE
-.org 0x338E
-    rjmp RAM_LOW_GATE
-.org 0x3390
-    rjmp RAM_LOW_GATE
-.org 0x3392
-    rjmp RAM_LOW_GATE
-.org 0x3394
-    rjmp RAM_LOW_GATE
-.org 0x3396
-    rjmp RAM_LOW_GATE
-.org 0x3398
-    rjmp RAM_LOW_GATE
-.org 0x339A
-    rjmp RAM_LOW_GATE
-.org 0x339C
-    rjmp RAM_LOW_GATE
-.org 0x339E
-    rjmp RAM_LOW_GATE
-.org 0x33A0
-    rjmp RAM_LOW_GATE
-.org 0x33A2
-    rjmp RAM_LOW_GATE
-.org 0x33A4
-    rjmp RAM_LOW_GATE
-.org 0x33A6
-    rjmp RAM_LOW_GATE
-.org 0x33A8
-    rjmp RAM_LOW_GATE
-.org 0x33AA
-    rjmp RAM_LOW_GATE
-.org 0x33AC
-    rjmp RAM_LOW_GATE
-.org 0x33AE
-    rjmp RAM_LOW_GATE
-.org 0x33B0
-    rjmp RAM_LOW_GATE
-.org 0x33B2
-    rjmp RAM_LOW_GATE
-.org 0x33B4
-    rjmp RAM_LOW_GATE
-.org 0x33B6
-    rjmp RAM_LOW_GATE
-.org 0x33B8
-    rjmp RAM_LOW_GATE
-.org 0x33BA
-    rjmp RAM_LOW_GATE
-.org 0x33BC
-    rjmp RAM_LOW_GATE
-.org 0x33BE
-    rjmp RAM_LOW_GATE
-.org 0x33C0
-    rjmp RAM_LOW_GATE
-.org 0x33C2
-    rjmp RAM_LOW_GATE
-.org 0x33C4
-    rjmp RAM_LOW_GATE
-.org 0x33C6
-    rjmp RAM_LOW_GATE
-.org 0x33C8
-    rjmp RAM_LOW_GATE
-.org 0x33CA
-    rjmp RAM_LOW_GATE
-.org 0x33CC
-    rjmp RAM_LOW_GATE
-.org 0x33CE
-    rjmp RAM_LOW_GATE
-.org 0x33D0
-    rjmp RAM_LOW_GATE
-.org 0x33D2
-    rjmp RAM_LOW_GATE
-.org 0x33D4
-    rjmp RAM_LOW_GATE
-.org 0x33D6
-    rjmp RAM_LOW_GATE
-.org 0x33D8
-    rjmp RAM_LOW_GATE
-.org 0x33DA
-    rjmp RAM_LOW_GATE
-.org 0x33DC
-    rjmp RAM_LOW_GATE
-.org 0x33DE
-    rjmp RAM_LOW_GATE
-.org 0x33E0
-    rjmp RAM_LOW_GATE
-.org 0x33E2
-    rjmp RAM_LOW_GATE
-.org 0x33E4
-    rjmp RAM_LOW_GATE
-.org 0x33E6
-    rjmp RAM_LOW_GATE
-.org 0x33E8
-    rjmp RAM_LOW_GATE
-.org 0x33EA
-    rjmp RAM_LOW_GATE
-.org 0x33EC
-    rjmp RAM_LOW_GATE
-.org 0x33EE
-    rjmp RAM_LOW_GATE
-.org 0x33F0
-    rjmp RAM_LOW_GATE
-.org 0x33F2
-    rjmp RAM_LOW_GATE
-.org 0x33F4
-    rjmp RAM_LOW_GATE
-.org 0x33F6
-    rjmp RAM_LOW_GATE
-.org 0x33F8
-    rjmp RAM_LOW_GATE
-.org 0x33FA
-    rjmp RAM_LOW_GATE
-.org 0x33FC
-    rjmp RAM_LOW_GATE
-.org 0x33FE
-    rjmp RAM_LOW_GATE
-.org 0x3400
-    rjmp RAM_HIGH_GATE
-.org 0x3402
-    rjmp RAM_HIGH_GATE
-.org 0x3404
-    rjmp RAM_HIGH_GATE
-.org 0x3406
-    rjmp RAM_HIGH_GATE
-.org 0x3408
-    rjmp RAM_HIGH_GATE
-.org 0x340A
-    rjmp RAM_HIGH_GATE
-.org 0x340C
-    rjmp RAM_HIGH_GATE
-.org 0x340E
-    rjmp RAM_HIGH_GATE
-.org 0x3410
-    rjmp RAM_HIGH_GATE
-.org 0x3412
-    rjmp RAM_HIGH_GATE
-.org 0x3414
-    rjmp RAM_HIGH_GATE
-.org 0x3416
-    rjmp RAM_HIGH_GATE
-.org 0x3418
-    rjmp RAM_HIGH_GATE
-.org 0x341A
-    rjmp RAM_HIGH_GATE
-.org 0x341C
-    rjmp RAM_HIGH_GATE
-.org 0x341E
-    rjmp RAM_HIGH_GATE
-.org 0x3420
-    rjmp RAM_HIGH_GATE
-.org 0x3422
-    rjmp RAM_HIGH_GATE
-.org 0x3424
-    rjmp RAM_HIGH_GATE
-.org 0x3426
-    rjmp RAM_HIGH_GATE
-.org 0x3428
-    rjmp RAM_HIGH_GATE
-.org 0x342A
-    rjmp RAM_HIGH_GATE
-.org 0x342C
-    rjmp RAM_HIGH_GATE
-.org 0x342E
-    rjmp RAM_HIGH_GATE
-.org 0x3430
-    rjmp RAM_HIGH_GATE
-.org 0x3432
-    rjmp RAM_HIGH_GATE
-.org 0x3434
-    rjmp RAM_HIGH_GATE
-.org 0x3436
-    rjmp RAM_HIGH_GATE
-.org 0x3438
-    rjmp RAM_HIGH_GATE
-.org 0x343A
-    rjmp RAM_HIGH_GATE
-.org 0x343C
-    rjmp RAM_HIGH_GATE
-.org 0x343E
-    rjmp RAM_HIGH_GATE
-.org 0x3440
-    rjmp RAM_HIGH_GATE
-.org 0x3442
-    rjmp RAM_HIGH_GATE
-.org 0x3444
-    rjmp RAM_HIGH_GATE
-.org 0x3446
-    rjmp RAM_HIGH_GATE
-.org 0x3448
-    rjmp RAM_HIGH_GATE
-.org 0x344A
-    rjmp RAM_HIGH_GATE
-.org 0x344C
-    rjmp RAM_HIGH_GATE
-.org 0x344E
-    rjmp RAM_HIGH_GATE
-.org 0x3450
-    rjmp RAM_HIGH_GATE
-.org 0x3452
-    rjmp RAM_HIGH_GATE
-.org 0x3454
-    rjmp RAM_HIGH_GATE
-.org 0x3456
-    rjmp RAM_HIGH_GATE
-.org 0x3458
-    rjmp RAM_HIGH_GATE
-.org 0x345A
-    rjmp RAM_HIGH_GATE
-.org 0x345C
-    rjmp RAM_HIGH_GATE
-.org 0x345E
-    rjmp RAM_HIGH_GATE
-.org 0x3460
-    rjmp RAM_HIGH_GATE
-.org 0x3462
-    rjmp RAM_HIGH_GATE
-.org 0x3464
-    rjmp RAM_HIGH_GATE
-.org 0x3466
-    rjmp RAM_HIGH_GATE
-.org 0x3468
-    rjmp RAM_HIGH_GATE
-.org 0x346A
-    rjmp RAM_HIGH_GATE
-.org 0x346C
-    rjmp RAM_HIGH_GATE
-.org 0x346E
-    rjmp RAM_HIGH_GATE
-.org 0x3470
-    rjmp RAM_HIGH_GATE
-.org 0x3472
-    rjmp RAM_HIGH_GATE
-.org 0x3474
-    rjmp RAM_HIGH_GATE
-.org 0x3476
-    rjmp RAM_HIGH_GATE
-.org 0x3478
-    rjmp RAM_HIGH_GATE
-.org 0x347A
-    rjmp RAM_HIGH_GATE
-.org 0x347C
-    rjmp RAM_HIGH_GATE
-.org 0x347E
-    rjmp RAM_HIGH_GATE
-.org 0x3480
-    rjmp RAM_HIGH_GATE
-.org 0x3482
-    rjmp RAM_HIGH_GATE
-.org 0x3484
-    rjmp RAM_HIGH_GATE
-.org 0x3486
-    rjmp RAM_HIGH_GATE
-.org 0x3488
-    rjmp RAM_HIGH_GATE
-.org 0x348A
-    rjmp RAM_HIGH_GATE
-.org 0x348C
-    rjmp RAM_HIGH_GATE
-.org 0x348E
-    rjmp RAM_HIGH_GATE
-.org 0x3490
-    rjmp RAM_HIGH_GATE
-.org 0x3492
-    rjmp RAM_HIGH_GATE
-.org 0x3494
-    rjmp RAM_HIGH_GATE
-.org 0x3496
-    rjmp RAM_HIGH_GATE
-.org 0x3498
-    rjmp RAM_HIGH_GATE
-.org 0x349A
-    rjmp RAM_HIGH_GATE
-.org 0x349C
-    rjmp RAM_HIGH_GATE
-.org 0x349E
-    rjmp RAM_HIGH_GATE
-.org 0x34A0
-    rjmp RAM_HIGH_GATE
-.org 0x34A2
-    rjmp RAM_HIGH_GATE
-.org 0x34A4
-    rjmp RAM_HIGH_GATE
-.org 0x34A6
-    rjmp RAM_HIGH_GATE
-.org 0x34A8
-    rjmp RAM_HIGH_GATE
-.org 0x34AA
-    rjmp RAM_HIGH_GATE
-.org 0x34AC
-    rjmp RAM_HIGH_GATE
-.org 0x34AE
-    rjmp RAM_HIGH_GATE
-.org 0x34B0
-    rjmp RAM_HIGH_GATE
-.org 0x34B2
-    rjmp RAM_HIGH_GATE
-.org 0x34B4
-    rjmp RAM_HIGH_GATE
-.org 0x34B6
-    rjmp RAM_HIGH_GATE
-.org 0x34B8
-    rjmp RAM_HIGH_GATE
-.org 0x34BA
-    rjmp RAM_HIGH_GATE
-.org 0x34BC
-    rjmp RAM_HIGH_GATE
-.org 0x34BE
-    rjmp RAM_HIGH_GATE
-.org 0x34C0
-    rjmp RAM_HIGH_GATE
-.org 0x34C2
-    rjmp RAM_HIGH_GATE
-.org 0x34C4
-    rjmp RAM_HIGH_GATE
-.org 0x34C6
-    rjmp RAM_HIGH_GATE
-.org 0x34C8
-    rjmp RAM_HIGH_GATE
-.org 0x34CA
-    rjmp RAM_HIGH_GATE
-.org 0x34CC
-    rjmp RAM_HIGH_GATE
-.org 0x34CE
-    rjmp RAM_HIGH_GATE
-.org 0x34D0
-    rjmp RAM_HIGH_GATE
-.org 0x34D2
-    rjmp RAM_HIGH_GATE
-.org 0x34D4
-    rjmp RAM_HIGH_GATE
-.org 0x34D6
-    rjmp RAM_HIGH_GATE
-.org 0x34D8
-    rjmp RAM_HIGH_GATE
-.org 0x34DA
-    rjmp RAM_HIGH_GATE
-.org 0x34DC
-    rjmp RAM_HIGH_GATE
-.org 0x34DE
-    rjmp RAM_HIGH_GATE
-.org 0x34E0
-    rjmp RAM_HIGH_GATE
-.org 0x34E2
-    rjmp RAM_HIGH_GATE
-.org 0x34E4
-    rjmp RAM_HIGH_GATE
-.org 0x34E6
-    rjmp RAM_HIGH_GATE
-.org 0x34E8
-    rjmp RAM_HIGH_GATE
-.org 0x34EA
-    rjmp RAM_HIGH_GATE
-.org 0x34EC
-    rjmp RAM_HIGH_GATE
-.org 0x34EE
-    rjmp RAM_HIGH_GATE
-.org 0x34F0
-    rjmp RAM_HIGH_GATE
-.org 0x34F2
-    rjmp RAM_HIGH_GATE
-.org 0x34F4
-    rjmp RAM_HIGH_GATE
-.org 0x34F6
-    rjmp RAM_HIGH_GATE
-.org 0x34F8
-    rjmp RAM_HIGH_GATE
-.org 0x34FA
-    rjmp RAM_HIGH_GATE
-.org 0x34FC
-    rjmp RAM_HIGH_GATE
-.org 0x34FE
-    rjmp RAM_HIGH_GATE
-.org 0x3500
-    rjmp RAM_HIGH_GATE
-.org 0x3502
-    rjmp RAM_HIGH_GATE
-.org 0x3504
-    rjmp RAM_HIGH_GATE
-.org 0x3506
-    rjmp RAM_HIGH_GATE
-.org 0x3508
-    rjmp RAM_HIGH_GATE
-.org 0x350A
-    rjmp RAM_HIGH_GATE
-.org 0x350C
-    rjmp RAM_HIGH_GATE
-.org 0x350E
-    rjmp RAM_HIGH_GATE
-.org 0x3510
-    rjmp RAM_HIGH_GATE
-.org 0x3512
-    rjmp RAM_HIGH_GATE
-.org 0x3514
-    rjmp RAM_HIGH_GATE
-.org 0x3516
-    rjmp RAM_HIGH_GATE
-.org 0x3518
-    rjmp RAM_HIGH_GATE
-.org 0x351A
-    rjmp RAM_HIGH_GATE
-.org 0x351C
-    rjmp RAM_HIGH_GATE
-.org 0x351E
-    rjmp RAM_HIGH_GATE
-.org 0x3520
-    rjmp RAM_HIGH_GATE
-.org 0x3522
-    rjmp RAM_HIGH_GATE
-.org 0x3524
-    rjmp RAM_HIGH_GATE
-.org 0x3526
-    rjmp RAM_HIGH_GATE
-.org 0x3528
-    rjmp RAM_HIGH_GATE
-.org 0x352A
-    rjmp RAM_HIGH_GATE
-.org 0x352C
-    rjmp RAM_HIGH_GATE
-.org 0x352E
-    rjmp RAM_HIGH_GATE
-.org 0x3530
-    rjmp RAM_HIGH_GATE
-.org 0x3532
-    rjmp RAM_HIGH_GATE
-.org 0x3534
-    rjmp RAM_HIGH_GATE
-.org 0x3536
-    rjmp RAM_HIGH_GATE
-.org 0x3538
-    rjmp RAM_HIGH_GATE
-.org 0x353A
-    rjmp RAM_HIGH_GATE
-.org 0x353C
-    rjmp RAM_HIGH_GATE
-.org 0x353E
-    rjmp RAM_HIGH_GATE
-.org 0x3540
-    rjmp RAM_HIGH_GATE
-.org 0x3542
-    rjmp RAM_HIGH_GATE
-.org 0x3544
-    rjmp RAM_HIGH_GATE
-.org 0x3546
-    rjmp RAM_HIGH_GATE
-.org 0x3548
-    rjmp RAM_HIGH_GATE
-.org 0x354A
-    rjmp RAM_HIGH_GATE
-.org 0x354C
-    rjmp RAM_HIGH_GATE
-.org 0x354E
-    rjmp RAM_HIGH_GATE
-.org 0x3550
-    rjmp RAM_HIGH_GATE
-.org 0x3552
-    rjmp RAM_HIGH_GATE
-.org 0x3554
-    rjmp RAM_HIGH_GATE
-.org 0x3556
-    rjmp RAM_HIGH_GATE
-.org 0x3558
-    rjmp RAM_HIGH_GATE
-.org 0x355A
-    rjmp RAM_HIGH_GATE
-.org 0x355C
-    rjmp RAM_HIGH_GATE
-.org 0x355E
-    rjmp RAM_HIGH_GATE
-.org 0x3560
-    rjmp RAM_HIGH_GATE
-.org 0x3562
-    rjmp RAM_HIGH_GATE
-.org 0x3564
-    rjmp RAM_HIGH_GATE
-.org 0x3566
-    rjmp RAM_HIGH_GATE
-.org 0x3568
-    rjmp RAM_HIGH_GATE
-.org 0x356A
-    rjmp RAM_HIGH_GATE
-.org 0x356C
-    rjmp RAM_HIGH_GATE
-.org 0x356E
-    rjmp RAM_HIGH_GATE
-.org 0x3570
-    rjmp RAM_HIGH_GATE
-.org 0x3572
-    rjmp RAM_HIGH_GATE
-.org 0x3574
-    rjmp RAM_HIGH_GATE
-.org 0x3576
-    rjmp RAM_HIGH_GATE
-.org 0x3578
-    rjmp RAM_HIGH_GATE
-.org 0x357A
-    rjmp RAM_HIGH_GATE
-.org 0x357C
-    rjmp RAM_HIGH_GATE
-.org 0x357E
-    rjmp RAM_HIGH_GATE
-.org 0x3580
-    rjmp RAM_HIGH_GATE
-.org 0x3582
-    rjmp RAM_HIGH_GATE
-.org 0x3584
-    rjmp RAM_HIGH_GATE
-.org 0x3586
-    rjmp RAM_HIGH_GATE
-.org 0x3588
-    rjmp RAM_HIGH_GATE
-.org 0x358A
-    rjmp RAM_HIGH_GATE
-.org 0x358C
-    rjmp RAM_HIGH_GATE
-.org 0x358E
-    rjmp RAM_HIGH_GATE
-.org 0x3590
-    rjmp RAM_HIGH_GATE
-.org 0x3592
-    rjmp RAM_HIGH_GATE
-.org 0x3594
-    rjmp RAM_HIGH_GATE
-.org 0x3596
-    rjmp RAM_HIGH_GATE
-.org 0x3598
-    rjmp RAM_HIGH_GATE
-.org 0x359A
-    rjmp RAM_HIGH_GATE
-.org 0x359C
-    rjmp RAM_HIGH_GATE
-.org 0x359E
-    rjmp RAM_HIGH_GATE
-.org 0x35A0
-    rjmp RAM_HIGH_GATE
-.org 0x35A2
-    rjmp RAM_HIGH_GATE
-.org 0x35A4
-    rjmp RAM_HIGH_GATE
-.org 0x35A6
-    rjmp RAM_HIGH_GATE
-.org 0x35A8
-    rjmp RAM_HIGH_GATE
-.org 0x35AA
-    rjmp RAM_HIGH_GATE
-.org 0x35AC
-    rjmp RAM_HIGH_GATE
-.org 0x35AE
-    rjmp RAM_HIGH_GATE
-.org 0x35B0
-    rjmp RAM_HIGH_GATE
-.org 0x35B2
-    rjmp RAM_HIGH_GATE
-.org 0x35B4
-    rjmp RAM_HIGH_GATE
-.org 0x35B6
-    rjmp RAM_HIGH_GATE
-.org 0x35B8
-    rjmp RAM_HIGH_GATE
-.org 0x35BA
-    rjmp RAM_HIGH_GATE
-.org 0x35BC
-    rjmp RAM_HIGH_GATE
-.org 0x35BE
-    rjmp RAM_HIGH_GATE
-.org 0x35C0
-    rjmp RAM_HIGH_GATE
-.org 0x35C2
-    rjmp RAM_HIGH_GATE
-.org 0x35C4
-    rjmp RAM_HIGH_GATE
-.org 0x35C6
-    rjmp RAM_HIGH_GATE
-.org 0x35C8
-    rjmp RAM_HIGH_GATE
-.org 0x35CA
-    rjmp RAM_HIGH_GATE
-.org 0x35CC
-    rjmp RAM_HIGH_GATE
-.org 0x35CE
-    rjmp RAM_HIGH_GATE
-.org 0x35D0
-    rjmp RAM_HIGH_GATE
-.org 0x35D2
-    rjmp RAM_HIGH_GATE
-.org 0x35D4
-    rjmp RAM_HIGH_GATE
-.org 0x35D6
-    rjmp RAM_HIGH_GATE
-.org 0x35D8
-    rjmp RAM_HIGH_GATE
-.org 0x35DA
-    rjmp RAM_HIGH_GATE
-.org 0x35DC
-    rjmp RAM_HIGH_GATE
-.org 0x35DE
-    rjmp RAM_HIGH_GATE
-.org 0x35E0
-    rjmp RAM_HIGH_GATE
-.org 0x35E2
-    rjmp RAM_HIGH_GATE
-.org 0x35E4
-    rjmp RAM_HIGH_GATE
-.org 0x35E6
-    rjmp RAM_HIGH_GATE
-.org 0x35E8
-    rjmp RAM_HIGH_GATE
-.org 0x35EA
-    rjmp RAM_HIGH_GATE
-.org 0x35EC
-    rjmp RAM_HIGH_GATE
-.org 0x35EE
-    rjmp RAM_HIGH_GATE
-.org 0x35F0
-    rjmp RAM_HIGH_GATE
-.org 0x35F2
-    rjmp RAM_HIGH_GATE
-.org 0x35F4
-    rjmp RAM_HIGH_GATE
-.org 0x35F6
-    rjmp RAM_HIGH_GATE
-.org 0x35F8
-    rjmp RAM_HIGH_GATE
-.org 0x35FA
-    rjmp RAM_HIGH_GATE
-.org 0x35FC
-    rjmp RAM_HIGH_GATE
-.org 0x35FE
-    rjmp RAM_HIGH_GATE
-.org 0x3600
-    rjmp RAM_HIGH_GATE
-.org 0x3602
-    rjmp RAM_HIGH_GATE
-.org 0x3604
-    rjmp RAM_HIGH_GATE
-.org 0x3606
-    rjmp RAM_HIGH_GATE
-.org 0x3608
-    rjmp RAM_HIGH_GATE
-.org 0x360A
-    rjmp RAM_HIGH_GATE
-.org 0x360C
-    rjmp RAM_HIGH_GATE
-.org 0x360E
-    rjmp RAM_HIGH_GATE
-.org 0x3610
-    rjmp RAM_HIGH_GATE
-.org 0x3612
-    rjmp RAM_HIGH_GATE
-.org 0x3614
-    rjmp RAM_HIGH_GATE
-.org 0x3616
-    rjmp RAM_HIGH_GATE
-.org 0x3618
-    rjmp RAM_HIGH_GATE
-.org 0x361A
-    rjmp RAM_HIGH_GATE
-.org 0x361C
-    rjmp RAM_HIGH_GATE
-.org 0x361E
-    rjmp RAM_HIGH_GATE
-.org 0x3620
-    rjmp RAM_HIGH_GATE
-.org 0x3622
-    rjmp RAM_HIGH_GATE
-.org 0x3624
-    rjmp RAM_HIGH_GATE
-.org 0x3626
-    rjmp RAM_HIGH_GATE
-.org 0x3628
-    rjmp RAM_HIGH_GATE
-.org 0x362A
-    rjmp RAM_HIGH_GATE
-.org 0x362C
-    rjmp RAM_HIGH_GATE
-.org 0x362E
-    rjmp RAM_HIGH_GATE
-.org 0x3630
-    rjmp RAM_HIGH_GATE
-.org 0x3632
-    rjmp RAM_HIGH_GATE
-.org 0x3634
-    rjmp RAM_HIGH_GATE
-.org 0x3636
-    rjmp RAM_HIGH_GATE
-.org 0x3638
-    rjmp RAM_HIGH_GATE
-.org 0x363A
-    rjmp RAM_HIGH_GATE
-.org 0x363C
-    rjmp RAM_HIGH_GATE
-.org 0x363E
-    rjmp RAM_HIGH_GATE
-.org 0x3640
-    rjmp RAM_HIGH_GATE
-.org 0x3642
-    rjmp RAM_HIGH_GATE
-.org 0x3644
-    rjmp RAM_HIGH_GATE
-.org 0x3646
-    rjmp RAM_HIGH_GATE
-.org 0x3648
-    rjmp RAM_HIGH_GATE
-.org 0x364A
-    rjmp RAM_HIGH_GATE
-.org 0x364C
-    rjmp RAM_HIGH_GATE
-.org 0x364E
-    rjmp RAM_HIGH_GATE
-.org 0x3650
-    rjmp RAM_HIGH_GATE
-.org 0x3652
-    rjmp RAM_HIGH_GATE
-.org 0x3654
-    rjmp RAM_HIGH_GATE
-.org 0x3656
-    rjmp RAM_HIGH_GATE
-.org 0x3658
-    rjmp RAM_HIGH_GATE
-.org 0x365A
-    rjmp RAM_HIGH_GATE
-.org 0x365C
-    rjmp RAM_HIGH_GATE
-.org 0x365E
-    rjmp RAM_HIGH_GATE
-.org 0x3660
-    rjmp RAM_HIGH_GATE
-.org 0x3662
-    rjmp RAM_HIGH_GATE
-.org 0x3664
-    rjmp RAM_HIGH_GATE
-.org 0x3666
-    rjmp RAM_HIGH_GATE
-.org 0x3668
-    rjmp RAM_HIGH_GATE
-.org 0x366A
-    rjmp RAM_HIGH_GATE
-.org 0x366C
-    rjmp RAM_HIGH_GATE
-.org 0x366E
-    rjmp RAM_HIGH_GATE
-.org 0x3670
-    rjmp RAM_HIGH_GATE
-.org 0x3672
-    rjmp RAM_HIGH_GATE
-.org 0x3674
-    rjmp RAM_HIGH_GATE
-.org 0x3676
-    rjmp RAM_HIGH_GATE
-.org 0x3678
-    rjmp RAM_HIGH_GATE
-.org 0x367A
-    rjmp RAM_HIGH_GATE
-.org 0x367C
-    rjmp RAM_HIGH_GATE
-.org 0x367E
-    rjmp RAM_HIGH_GATE
-.org 0x3680
-    rjmp RAM_HIGH_GATE
-.org 0x3682
-    rjmp RAM_HIGH_GATE
-.org 0x3684
-    rjmp RAM_HIGH_GATE
-.org 0x3686
-    rjmp RAM_HIGH_GATE
-.org 0x3688
-    rjmp RAM_HIGH_GATE
-.org 0x368A
-    rjmp RAM_HIGH_GATE
-.org 0x368C
-    rjmp RAM_HIGH_GATE
-.org 0x368E
-    rjmp RAM_HIGH_GATE
-.org 0x3690
-    rjmp RAM_HIGH_GATE
-.org 0x3692
-    rjmp RAM_HIGH_GATE
-.org 0x3694
-    rjmp RAM_HIGH_GATE
-.org 0x3696
-    rjmp RAM_HIGH_GATE
-.org 0x3698
-    rjmp RAM_HIGH_GATE
-.org 0x369A
-    rjmp RAM_HIGH_GATE
-.org 0x369C
-    rjmp RAM_HIGH_GATE
-.org 0x369E
-    rjmp RAM_HIGH_GATE
-.org 0x36A0
-    rjmp RAM_HIGH_GATE
-.org 0x36A2
-    rjmp RAM_HIGH_GATE
-.org 0x36A4
-    rjmp RAM_HIGH_GATE
-.org 0x36A6
-    rjmp RAM_HIGH_GATE
-.org 0x36A8
-    rjmp RAM_HIGH_GATE
-.org 0x36AA
-    rjmp RAM_HIGH_GATE
-.org 0x36AC
-    rjmp RAM_HIGH_GATE
-.org 0x36AE
-    rjmp RAM_HIGH_GATE
-.org 0x36B0
-    rjmp RAM_HIGH_GATE
-.org 0x36B2
-    rjmp RAM_HIGH_GATE
-.org 0x36B4
-    rjmp RAM_HIGH_GATE
-.org 0x36B6
-    rjmp RAM_HIGH_GATE
-.org 0x36B8
-    rjmp RAM_HIGH_GATE
-.org 0x36BA
-    rjmp RAM_HIGH_GATE
-.org 0x36BC
-    rjmp RAM_HIGH_GATE
-.org 0x36BE
-    rjmp RAM_HIGH_GATE
-.org 0x36C0
-    rjmp RAM_HIGH_GATE
-.org 0x36C2
-    rjmp RAM_HIGH_GATE
-.org 0x36C4
-    rjmp RAM_HIGH_GATE
-.org 0x36C6
-    rjmp RAM_HIGH_GATE
-.org 0x36C8
-    rjmp RAM_HIGH_GATE
-.org 0x36CA
-    rjmp RAM_HIGH_GATE
-.org 0x36CC
-    rjmp RAM_HIGH_GATE
-.org 0x36CE
-    rjmp RAM_HIGH_GATE
-.org 0x36D0
-    rjmp RAM_HIGH_GATE
-.org 0x36D2
-    rjmp RAM_HIGH_GATE
-.org 0x36D4
-    rjmp RAM_HIGH_GATE
-.org 0x36D6
-    rjmp RAM_HIGH_GATE
-.org 0x36D8
-    rjmp RAM_HIGH_GATE
-.org 0x36DA
-    rjmp RAM_HIGH_GATE
-.org 0x36DC
-    rjmp RAM_HIGH_GATE
-.org 0x36DE
-    rjmp RAM_HIGH_GATE
-.org 0x36E0
-    rjmp RAM_HIGH_GATE
-.org 0x36E2
-    rjmp RAM_HIGH_GATE
-.org 0x36E4
-    rjmp RAM_HIGH_GATE
-.org 0x36E6
-    rjmp RAM_HIGH_GATE
-.org 0x36E8
-    rjmp RAM_HIGH_GATE
-.org 0x36EA
-    rjmp RAM_HIGH_GATE
-.org 0x36EC
-    rjmp RAM_HIGH_GATE
-.org 0x36EE
-    rjmp RAM_HIGH_GATE
-.org 0x36F0
-    rjmp RAM_HIGH_GATE
-.org 0x36F2
-    rjmp RAM_HIGH_GATE
-.org 0x36F4
-    rjmp RAM_HIGH_GATE
-.org 0x36F6
-    rjmp RAM_HIGH_GATE
-.org 0x36F8
-    rjmp RAM_HIGH_GATE
-.org 0x36FA
-    rjmp RAM_HIGH_GATE
-.org 0x36FC
-    rjmp RAM_HIGH_GATE
-.org 0x36FE
-    rjmp RAM_HIGH_GATE
-.org 0x3700
-    rjmp RAM_HIGH_GATE
-.org 0x3702
-    rjmp RAM_HIGH_GATE
-.org 0x3704
-    rjmp RAM_HIGH_GATE
-.org 0x3706
-    rjmp RAM_HIGH_GATE
-.org 0x3708
-    rjmp RAM_HIGH_GATE
-.org 0x370A
-    rjmp RAM_HIGH_GATE
-.org 0x370C
-    rjmp RAM_HIGH_GATE
-.org 0x370E
-    rjmp RAM_HIGH_GATE
-.org 0x3710
-    rjmp RAM_HIGH_GATE
-.org 0x3712
-    rjmp RAM_HIGH_GATE
-.org 0x3714
-    rjmp RAM_HIGH_GATE
-.org 0x3716
-    rjmp RAM_HIGH_GATE
-.org 0x3718
-    rjmp RAM_HIGH_GATE
-.org 0x371A
-    rjmp RAM_HIGH_GATE
-.org 0x371C
-    rjmp RAM_HIGH_GATE
-.org 0x371E
-    rjmp RAM_HIGH_GATE
-.org 0x3720
-    rjmp RAM_HIGH_GATE
-.org 0x3722
-    rjmp RAM_HIGH_GATE
-.org 0x3724
-    rjmp RAM_HIGH_GATE
-.org 0x3726
-    rjmp RAM_HIGH_GATE
-.org 0x3728
-    rjmp RAM_HIGH_GATE
-.org 0x372A
-    rjmp RAM_HIGH_GATE
-.org 0x372C
-    rjmp RAM_HIGH_GATE
-.org 0x372E
-    rjmp RAM_HIGH_GATE
-.org 0x3730
-    rjmp RAM_HIGH_GATE
-.org 0x3732
-    rjmp RAM_HIGH_GATE
-.org 0x3734
-    rjmp RAM_HIGH_GATE
-.org 0x3736
-    rjmp RAM_HIGH_GATE
-.org 0x3738
-    rjmp RAM_HIGH_GATE
-.org 0x373A
-    rjmp RAM_HIGH_GATE
-.org 0x373C
-    rjmp RAM_HIGH_GATE
-.org 0x373E
-    rjmp RAM_HIGH_GATE
-.org 0x3740
-    rjmp RAM_HIGH_GATE
-.org 0x3742
-    rjmp RAM_HIGH_GATE
-.org 0x3744
-    rjmp RAM_HIGH_GATE
-.org 0x3746
-    rjmp RAM_HIGH_GATE
-.org 0x3748
-    rjmp RAM_HIGH_GATE
-.org 0x374A
-    rjmp RAM_HIGH_GATE
-.org 0x374C
-    rjmp RAM_HIGH_GATE
-.org 0x374E
-    rjmp RAM_HIGH_GATE
-.org 0x3750
-    rjmp RAM_HIGH_GATE
-.org 0x3752
-    rjmp RAM_HIGH_GATE
-.org 0x3754
-    rjmp RAM_HIGH_GATE
-.org 0x3756
-    rjmp RAM_HIGH_GATE
-.org 0x3758
-    rjmp RAM_HIGH_GATE
-.org 0x375A
-    rjmp RAM_HIGH_GATE
-.org 0x375C
-    rjmp RAM_HIGH_GATE
-.org 0x375E
-    rjmp RAM_HIGH_GATE
-.org 0x3760
-    rjmp RAM_HIGH_GATE
-.org 0x3762
-    rjmp RAM_HIGH_GATE
-.org 0x3764
-    rjmp RAM_HIGH_GATE
-.org 0x3766
-    rjmp RAM_HIGH_GATE
-.org 0x3768
-    rjmp RAM_HIGH_GATE
-.org 0x376A
-    rjmp RAM_HIGH_GATE
-.org 0x376C
-    rjmp RAM_HIGH_GATE
-.org 0x376E
-    rjmp RAM_HIGH_GATE
-.org 0x3770
-    rjmp RAM_HIGH_GATE
-.org 0x3772
-    rjmp RAM_HIGH_GATE
-.org 0x3774
-    rjmp RAM_HIGH_GATE
-.org 0x3776
-    rjmp RAM_HIGH_GATE
-.org 0x3778
-    rjmp RAM_HIGH_GATE
-.org 0x377A
-    rjmp RAM_HIGH_GATE
-.org 0x377C
-    rjmp RAM_HIGH_GATE
-.org 0x377E
-    rjmp RAM_HIGH_GATE
-.org 0x3780
-    rjmp RAM_HIGH_GATE
-.org 0x3782
-    rjmp RAM_HIGH_GATE
-.org 0x3784
-    rjmp RAM_HIGH_GATE
-.org 0x3786
-    rjmp RAM_HIGH_GATE
-.org 0x3788
-    rjmp RAM_HIGH_GATE
-.org 0x378A
-    rjmp RAM_HIGH_GATE
-.org 0x378C
-    rjmp RAM_HIGH_GATE
-.org 0x378E
-    rjmp RAM_HIGH_GATE
-.org 0x3790
-    rjmp RAM_HIGH_GATE
-.org 0x3792
-    rjmp RAM_HIGH_GATE
-.org 0x3794
-    rjmp RAM_HIGH_GATE
-.org 0x3796
-    rjmp RAM_HIGH_GATE
-.org 0x3798
-    rjmp RAM_HIGH_GATE
-.org 0x379A
-    rjmp RAM_HIGH_GATE
-.org 0x379C
-    rjmp RAM_HIGH_GATE
-.org 0x379E
-    rjmp RAM_HIGH_GATE
-.org 0x37A0
-    rjmp RAM_HIGH_GATE
-.org 0x37A2
-    rjmp RAM_HIGH_GATE
-.org 0x37A4
-    rjmp RAM_HIGH_GATE
-.org 0x37A6
-    rjmp RAM_HIGH_GATE
-.org 0x37A8
-    rjmp RAM_HIGH_GATE
-.org 0x37AA
-    rjmp RAM_HIGH_GATE
-.org 0x37AC
-    rjmp RAM_HIGH_GATE
-.org 0x37AE
-    rjmp RAM_HIGH_GATE
-.org 0x37B0
-    rjmp RAM_HIGH_GATE
-.org 0x37B2
-    rjmp RAM_HIGH_GATE
-.org 0x37B4
-    rjmp RAM_HIGH_GATE
-.org 0x37B6
-    rjmp RAM_HIGH_GATE
-.org 0x37B8
-    rjmp RAM_HIGH_GATE
-.org 0x37BA
-    rjmp RAM_HIGH_GATE
-.org 0x37BC
-    rjmp RAM_HIGH_GATE
-.org 0x37BE
-    rjmp RAM_HIGH_GATE
-.org 0x37C0
-    rjmp RAM_HIGH_GATE
-.org 0x37C2
-    rjmp RAM_HIGH_GATE
-.org 0x37C4
-    rjmp RAM_HIGH_GATE
-.org 0x37C6
-    rjmp RAM_HIGH_GATE
-.org 0x37C8
-    rjmp RAM_HIGH_GATE
-.org 0x37CA
-    rjmp RAM_HIGH_GATE
-.org 0x37CC
-    rjmp RAM_HIGH_GATE
-.org 0x37CE
-    rjmp RAM_HIGH_GATE
-.org 0x37D0
-    rjmp RAM_HIGH_GATE
-.org 0x37D2
-    rjmp RAM_HIGH_GATE
-.org 0x37D4
-    rjmp RAM_HIGH_GATE
-.org 0x37D6
-    rjmp RAM_HIGH_GATE
-.org 0x37D8
-    rjmp RAM_HIGH_GATE
-.org 0x37DA
-    rjmp RAM_HIGH_GATE
-.org 0x37DC
-    rjmp RAM_HIGH_GATE
-.org 0x37DE
-    rjmp RAM_HIGH_GATE
-.org 0x37E0
-    rjmp RAM_HIGH_GATE
-.org 0x37E2
-    rjmp RAM_HIGH_GATE
-.org 0x37E4
-    rjmp RAM_HIGH_GATE
-.org 0x37E6
-    rjmp RAM_HIGH_GATE
-.org 0x37E8
-    rjmp RAM_HIGH_GATE
-.org 0x37EA
-    rjmp RAM_HIGH_GATE
-.org 0x37EC
-    rjmp RAM_HIGH_GATE
-.org 0x37EE
-    rjmp RAM_HIGH_GATE
-.org 0x37F0
-    rjmp RAM_HIGH_GATE
-.org 0x37F2
-    rjmp RAM_HIGH_GATE
-.org 0x37F4
-    rjmp RAM_HIGH_GATE
-.org 0x37F6
-    rjmp RAM_HIGH_GATE
-.org 0x37F8
-    rjmp RAM_HIGH_GATE
-.org 0x37FA
-    rjmp RAM_HIGH_GATE
-.org 0x37FC
-    rjmp RAM_HIGH_GATE
-.org 0x37FE
-    rjmp RAM_HIGH_GATE
-.org FLASH_TRAMPOLINE_HIGH_GATE
-RAM_HIGH_GATE:
-    jmp RAM_SLOT_GATE
-.else
-; 512-byte mirrored SRAM dictionary, 0x3000..0x31FF.
-; Entries retain their original SRAM-to-Flash mapping.
-.org FLASH_TRAMPOLINE_LOW_GATE
-RAM_LOW_GATE:
-    jmp RAM_SLOT_GATE
-.org 0x3000
-RAM_ENTRY_SLOT:
-.org 0x3000
-    rjmp RAM_LOW_GATE
-.org 0x3002
-    rjmp RAM_LOW_GATE
-.org 0x3004
-    rjmp RAM_LOW_GATE
-.org 0x3006
-    rjmp RAM_LOW_GATE
-.org 0x3008
-    rjmp RAM_LOW_GATE
-.org 0x300A
-    rjmp RAM_LOW_GATE
-.org 0x300C
-    rjmp RAM_HIGH_GATE
-.org 0x300E
-    rjmp RAM_HIGH_GATE
-.org 0x3010
-    rjmp RAM_HIGH_GATE
-.org 0x3012
-    rjmp RAM_HIGH_GATE
-.org 0x3014
-    rjmp RAM_HIGH_GATE
-.org 0x3016
-    rjmp RAM_HIGH_GATE
-.org 0x3018
-    rjmp RAM_HIGH_GATE
-.org 0x301A
-    rjmp RAM_HIGH_GATE
-.org 0x301C
-    rjmp RAM_HIGH_GATE
-.org 0x301E
-    rjmp RAM_HIGH_GATE
-.org 0x3020
-    rjmp RAM_HIGH_GATE
-.org 0x3022
-    rjmp RAM_HIGH_GATE
-.org 0x3024
-    rjmp RAM_HIGH_GATE
-.org 0x3026
-    rjmp RAM_HIGH_GATE
-.org 0x3028
-    rjmp RAM_HIGH_GATE
-.org 0x302A
-    rjmp RAM_HIGH_GATE
-.org 0x302C
-    rjmp RAM_HIGH_GATE
-.org 0x302E
-    rjmp RAM_HIGH_GATE
-.org 0x3030
-    rjmp RAM_HIGH_GATE
-.org 0x3032
-    rjmp RAM_HIGH_GATE
-.org 0x3034
-    rjmp RAM_HIGH_GATE
-.org 0x3036
-    rjmp RAM_HIGH_GATE
-.org 0x3038
-    rjmp RAM_HIGH_GATE
-.org 0x303A
-    rjmp RAM_HIGH_GATE
-.org 0x303C
-    rjmp RAM_HIGH_GATE
-.org 0x303E
-    rjmp RAM_HIGH_GATE
-.org 0x3040
-    rjmp RAM_HIGH_GATE
-.org 0x3042
-    rjmp RAM_HIGH_GATE
-.org 0x3044
-    rjmp RAM_HIGH_GATE
-.org 0x3046
-    rjmp RAM_HIGH_GATE
-.org 0x3048
-    rjmp RAM_HIGH_GATE
-.org 0x304A
-    rjmp RAM_HIGH_GATE
-.org 0x304C
-    rjmp RAM_HIGH_GATE
-.org 0x304E
-    rjmp RAM_HIGH_GATE
-.org 0x3050
-    rjmp RAM_HIGH_GATE
-.org 0x3052
-    rjmp RAM_HIGH_GATE
-.org 0x3054
-    rjmp RAM_HIGH_GATE
-.org 0x3056
-    rjmp RAM_HIGH_GATE
-.org 0x3058
-    rjmp RAM_HIGH_GATE
-.org 0x305A
-    rjmp RAM_HIGH_GATE
-.org 0x305C
-    rjmp RAM_HIGH_GATE
-.org 0x305E
-    rjmp RAM_HIGH_GATE
-.org 0x3060
-    rjmp RAM_HIGH_GATE
-.org 0x3062
-    rjmp RAM_HIGH_GATE
-.org 0x3064
-    rjmp RAM_HIGH_GATE
-.org 0x3066
-    rjmp RAM_HIGH_GATE
-.org 0x3068
-    rjmp RAM_HIGH_GATE
-.org 0x306A
-    rjmp RAM_HIGH_GATE
-.org 0x306C
-    rjmp RAM_HIGH_GATE
-.org 0x306E
-    rjmp RAM_HIGH_GATE
-.org 0x3070
-    rjmp RAM_HIGH_GATE
-.org 0x3072
-    rjmp RAM_HIGH_GATE
-.org 0x3074
-    rjmp RAM_HIGH_GATE
-.org 0x3076
-    rjmp RAM_HIGH_GATE
-.org 0x3078
-    rjmp RAM_HIGH_GATE
-.org 0x307A
-    rjmp RAM_HIGH_GATE
-.org 0x307C
-    rjmp RAM_HIGH_GATE
-.org 0x307E
-    rjmp RAM_HIGH_GATE
-.org 0x3080
-    rjmp RAM_HIGH_GATE
-.org 0x3082
-    rjmp RAM_HIGH_GATE
-.org 0x3084
-    rjmp RAM_HIGH_GATE
-.org 0x3086
-    rjmp RAM_HIGH_GATE
-.org 0x3088
-    rjmp RAM_HIGH_GATE
-.org 0x308A
-    rjmp RAM_HIGH_GATE
-.org 0x308C
-    rjmp RAM_HIGH_GATE
-.org 0x308E
-    rjmp RAM_HIGH_GATE
-.org 0x3090
-    rjmp RAM_HIGH_GATE
-.org 0x3092
-    rjmp RAM_HIGH_GATE
-.org 0x3094
-    rjmp RAM_HIGH_GATE
-.org 0x3096
-    rjmp RAM_HIGH_GATE
-.org 0x3098
-    rjmp RAM_HIGH_GATE
-.org 0x309A
-    rjmp RAM_HIGH_GATE
-.org 0x309C
-    rjmp RAM_HIGH_GATE
-.org 0x309E
-    rjmp RAM_HIGH_GATE
-.org 0x30A0
-    rjmp RAM_HIGH_GATE
-.org 0x30A2
-    rjmp RAM_HIGH_GATE
-.org 0x30A4
-    rjmp RAM_HIGH_GATE
-.org 0x30A6
-    rjmp RAM_HIGH_GATE
-.org 0x30A8
-    rjmp RAM_HIGH_GATE
-.org 0x30AA
-    rjmp RAM_HIGH_GATE
-.org 0x30AC
-    rjmp RAM_HIGH_GATE
-.org 0x30AE
-    rjmp RAM_HIGH_GATE
-.org 0x30B0
-    rjmp RAM_HIGH_GATE
-.org 0x30B2
-    rjmp RAM_HIGH_GATE
-.org 0x30B4
-    rjmp RAM_HIGH_GATE
-.org 0x30B6
-    rjmp RAM_HIGH_GATE
-.org 0x30B8
-    rjmp RAM_HIGH_GATE
-.org 0x30BA
-    rjmp RAM_HIGH_GATE
-.org 0x30BC
-    rjmp RAM_HIGH_GATE
-.org 0x30BE
-    rjmp RAM_HIGH_GATE
-.org 0x30C0
-    rjmp RAM_HIGH_GATE
-.org 0x30C2
-    rjmp RAM_HIGH_GATE
-.org 0x30C4
-    rjmp RAM_HIGH_GATE
-.org 0x30C6
-    rjmp RAM_HIGH_GATE
-.org 0x30C8
-    rjmp RAM_HIGH_GATE
-.org 0x30CA
-    rjmp RAM_HIGH_GATE
-.org 0x30CC
-    rjmp RAM_HIGH_GATE
-.org 0x30CE
-    rjmp RAM_HIGH_GATE
-.org 0x30D0
-    rjmp RAM_HIGH_GATE
-.org 0x30D2
-    rjmp RAM_HIGH_GATE
-.org 0x30D4
-    rjmp RAM_HIGH_GATE
-.org 0x30D6
-    rjmp RAM_HIGH_GATE
-.org 0x30D8
-    rjmp RAM_HIGH_GATE
-.org 0x30DA
-    rjmp RAM_HIGH_GATE
-.org 0x30DC
-    rjmp RAM_HIGH_GATE
-.org 0x30DE
-    rjmp RAM_HIGH_GATE
-.org 0x30E0
-    rjmp RAM_HIGH_GATE
-.org 0x30E2
-    rjmp RAM_HIGH_GATE
-.org 0x30E4
-    rjmp RAM_HIGH_GATE
-.org 0x30E6
-    rjmp RAM_HIGH_GATE
-.org 0x30E8
-    rjmp RAM_HIGH_GATE
-.org 0x30EA
-    rjmp RAM_HIGH_GATE
-.org 0x30EC
-    rjmp RAM_HIGH_GATE
-.org 0x30EE
-    rjmp RAM_HIGH_GATE
-.org 0x30F0
-    rjmp RAM_HIGH_GATE
-.org 0x30F2
-    rjmp RAM_HIGH_GATE
-.org 0x30F4
-    rjmp RAM_HIGH_GATE
-.org 0x30F6
-    rjmp RAM_HIGH_GATE
-.org 0x30F8
-    rjmp RAM_HIGH_GATE
-.org 0x30FA
-    rjmp RAM_HIGH_GATE
-.org 0x30FC
-    rjmp RAM_HIGH_GATE
-.org 0x30FE
-    rjmp RAM_HIGH_GATE
-.org 0x3100
-    rjmp RAM_HIGH_GATE
-.org 0x3102
-    rjmp RAM_HIGH_GATE
-.org 0x3104
-    rjmp RAM_HIGH_GATE
-.org 0x3106
-    rjmp RAM_HIGH_GATE
-.org 0x3108
-    rjmp RAM_HIGH_GATE
-.org 0x310A
-    rjmp RAM_HIGH_GATE
-.org 0x310C
-    rjmp RAM_HIGH_GATE
-.org 0x310E
-    rjmp RAM_HIGH_GATE
-.org 0x3110
-    rjmp RAM_HIGH_GATE
-.org 0x3112
-    rjmp RAM_HIGH_GATE
-.org 0x3114
-    rjmp RAM_HIGH_GATE
-.org 0x3116
-    rjmp RAM_HIGH_GATE
-.org 0x3118
-    rjmp RAM_HIGH_GATE
-.org 0x311A
-    rjmp RAM_HIGH_GATE
-.org 0x311C
-    rjmp RAM_HIGH_GATE
-.org 0x311E
-    rjmp RAM_HIGH_GATE
-.org 0x3120
-    rjmp RAM_HIGH_GATE
-.org 0x3122
-    rjmp RAM_HIGH_GATE
-.org 0x3124
-    rjmp RAM_HIGH_GATE
-.org 0x3126
-    rjmp RAM_HIGH_GATE
-.org 0x3128
-    rjmp RAM_HIGH_GATE
-.org 0x312A
-    rjmp RAM_HIGH_GATE
-.org 0x312C
-    rjmp RAM_HIGH_GATE
-.org 0x312E
-    rjmp RAM_HIGH_GATE
-.org 0x3130
-    rjmp RAM_HIGH_GATE
-.org 0x3132
-    rjmp RAM_HIGH_GATE
-.org 0x3134
-    rjmp RAM_HIGH_GATE
-.org 0x3136
-    rjmp RAM_HIGH_GATE
-.org 0x3138
-    rjmp RAM_HIGH_GATE
-.org 0x313A
-    rjmp RAM_HIGH_GATE
-.org 0x313C
-    rjmp RAM_HIGH_GATE
-.org 0x313E
-    rjmp RAM_HIGH_GATE
-.org 0x3140
-    rjmp RAM_HIGH_GATE
-.org 0x3142
-    rjmp RAM_HIGH_GATE
-.org 0x3144
-    rjmp RAM_HIGH_GATE
-.org 0x3146
-    rjmp RAM_HIGH_GATE
-.org 0x3148
-    rjmp RAM_HIGH_GATE
-.org 0x314A
-    rjmp RAM_HIGH_GATE
-.org 0x314C
-    rjmp RAM_HIGH_GATE
-.org 0x314E
-    rjmp RAM_HIGH_GATE
-.org 0x3150
-    rjmp RAM_HIGH_GATE
-.org 0x3152
-    rjmp RAM_HIGH_GATE
-.org 0x3154
-    rjmp RAM_HIGH_GATE
-.org 0x3156
-    rjmp RAM_HIGH_GATE
-.org 0x3158
-    rjmp RAM_HIGH_GATE
-.org 0x315A
-    rjmp RAM_HIGH_GATE
-.org 0x315C
-    rjmp RAM_HIGH_GATE
-.org 0x315E
-    rjmp RAM_HIGH_GATE
-.org 0x3160
-    rjmp RAM_HIGH_GATE
-.org 0x3162
-    rjmp RAM_HIGH_GATE
-.org 0x3164
-    rjmp RAM_HIGH_GATE
-.org 0x3166
-    rjmp RAM_HIGH_GATE
-.org 0x3168
-    rjmp RAM_HIGH_GATE
-.org 0x316A
-    rjmp RAM_HIGH_GATE
-.org 0x316C
-    rjmp RAM_HIGH_GATE
-.org 0x316E
-    rjmp RAM_HIGH_GATE
-.org 0x3170
-    rjmp RAM_HIGH_GATE
-.org 0x3172
-    rjmp RAM_HIGH_GATE
-.org 0x3174
-    rjmp RAM_HIGH_GATE
-.org 0x3176
-    rjmp RAM_HIGH_GATE
-.org 0x3178
-    rjmp RAM_HIGH_GATE
-.org 0x317A
-    rjmp RAM_HIGH_GATE
-.org 0x317C
-    rjmp RAM_HIGH_GATE
-.org 0x317E
-    rjmp RAM_HIGH_GATE
-.org 0x3180
-    rjmp RAM_HIGH_GATE
-.org 0x3182
-    rjmp RAM_HIGH_GATE
-.org 0x3184
-    rjmp RAM_HIGH_GATE
-.org 0x3186
-    rjmp RAM_HIGH_GATE
-.org 0x3188
-    rjmp RAM_HIGH_GATE
-.org 0x318A
-    rjmp RAM_HIGH_GATE
-.org 0x318C
-    rjmp RAM_HIGH_GATE
-.org 0x318E
-    rjmp RAM_HIGH_GATE
-.org 0x3190
-    rjmp RAM_HIGH_GATE
-.org 0x3192
-    rjmp RAM_HIGH_GATE
-.org 0x3194
-    rjmp RAM_HIGH_GATE
-.org 0x3196
-    rjmp RAM_HIGH_GATE
-.org 0x3198
-    rjmp RAM_HIGH_GATE
-.org 0x319A
-    rjmp RAM_HIGH_GATE
-.org 0x319C
-    rjmp RAM_HIGH_GATE
-.org 0x319E
-    rjmp RAM_HIGH_GATE
-.org 0x31A0
-    rjmp RAM_HIGH_GATE
-.org 0x31A2
-    rjmp RAM_HIGH_GATE
-.org 0x31A4
-    rjmp RAM_HIGH_GATE
-.org 0x31A6
-    rjmp RAM_HIGH_GATE
-.org 0x31A8
-    rjmp RAM_HIGH_GATE
-.org 0x31AA
-    rjmp RAM_HIGH_GATE
-.org 0x31AC
-    rjmp RAM_HIGH_GATE
-.org 0x31AE
-    rjmp RAM_HIGH_GATE
-.org 0x31B0
-    rjmp RAM_HIGH_GATE
-.org 0x31B2
-    rjmp RAM_HIGH_GATE
-.org 0x31B4
-    rjmp RAM_HIGH_GATE
-.org 0x31B6
-    rjmp RAM_HIGH_GATE
-.org 0x31B8
-    rjmp RAM_HIGH_GATE
-.org 0x31BA
-    rjmp RAM_HIGH_GATE
-.org 0x31BC
-    rjmp RAM_HIGH_GATE
-.org 0x31BE
-    rjmp RAM_HIGH_GATE
-.org 0x31C0
-    rjmp RAM_HIGH_GATE
-.org 0x31C2
-    rjmp RAM_HIGH_GATE
-.org 0x31C4
-    rjmp RAM_HIGH_GATE
-.org 0x31C6
-    rjmp RAM_HIGH_GATE
-.org 0x31C8
-    rjmp RAM_HIGH_GATE
-.org 0x31CA
-    rjmp RAM_HIGH_GATE
-.org 0x31CC
-    rjmp RAM_HIGH_GATE
-.org 0x31CE
-    rjmp RAM_HIGH_GATE
-.org 0x31D0
-    rjmp RAM_HIGH_GATE
-.org 0x31D2
-    rjmp RAM_HIGH_GATE
-.org 0x31D4
-    rjmp RAM_HIGH_GATE
-.org 0x31D6
-    rjmp RAM_HIGH_GATE
-.org 0x31D8
-    rjmp RAM_HIGH_GATE
-.org 0x31DA
-    rjmp RAM_HIGH_GATE
-.org 0x31DC
-    rjmp RAM_HIGH_GATE
-.org 0x31DE
-    rjmp RAM_HIGH_GATE
-.org 0x31E0
-    rjmp RAM_HIGH_GATE
-.org 0x31E2
-    rjmp RAM_HIGH_GATE
-.org 0x31E4
-    rjmp RAM_HIGH_GATE
-.org 0x31E6
-    rjmp RAM_HIGH_GATE
-.org 0x31E8
-    rjmp RAM_HIGH_GATE
-.org 0x31EA
-    rjmp RAM_HIGH_GATE
-.org 0x31EC
-    rjmp RAM_HIGH_GATE
-.org 0x31EE
-    rjmp RAM_HIGH_GATE
-.org 0x31F0
-    rjmp RAM_HIGH_GATE
-.org 0x31F2
-    rjmp RAM_HIGH_GATE
-.org 0x31F4
-    rjmp RAM_HIGH_GATE
-.org 0x31F6
-    rjmp RAM_HIGH_GATE
-.org 0x31F8
-    rjmp RAM_HIGH_GATE
-.org 0x31FA
-    rjmp RAM_HIGH_GATE
-.org 0x31FC
-    rjmp RAM_HIGH_GATE
-.org 0x31FE
-    rjmp RAM_HIGH_GATE
-.org FLASH_TRAMPOLINE_HIGH_GATE
-RAM_HIGH_GATE:
-    jmp RAM_SLOT_GATE
-.endif
-
-
-.else
-; ATmega328P trampoline: SRAM byte 0x0600 maps to Flash word 0x3000.
-; Each even SRAM address has an RJMP at the matching even Flash word XT.
-; Gate jump ranges are < 2048 words (256 slots, 2-word spacing).
-.org FLASH_TRAMPOLINE_LOW_GATE
-RAM_LOW_GATE:
-    jmp RAM_SLOT_GATE
-.org FLASH_TRAMPOLINE_ORG
-RAM_ENTRY_SLOT:
-.org 0x3000
-    rjmp RAM_LOW_GATE
-.org 0x3002
-    rjmp RAM_LOW_GATE
-.org 0x3004
-    rjmp RAM_LOW_GATE
-.org 0x3006
-    rjmp RAM_LOW_GATE
-.org 0x3008
-    rjmp RAM_LOW_GATE
-.org 0x300A
-    rjmp RAM_LOW_GATE
-.org 0x300C
-    rjmp RAM_LOW_GATE
-.org 0x300E
-    rjmp RAM_LOW_GATE
-.org 0x3010
-    rjmp RAM_LOW_GATE
-.org 0x3012
-    rjmp RAM_LOW_GATE
-.org 0x3014
-    rjmp RAM_LOW_GATE
-.org 0x3016
-    rjmp RAM_LOW_GATE
-.org 0x3018
-    rjmp RAM_LOW_GATE
-.org 0x301A
-    rjmp RAM_LOW_GATE
-.org 0x301C
-    rjmp RAM_LOW_GATE
-.org 0x301E
-    rjmp RAM_LOW_GATE
-.org 0x3020
-    rjmp RAM_LOW_GATE
-.org 0x3022
-    rjmp RAM_LOW_GATE
-.org 0x3024
-    rjmp RAM_LOW_GATE
-.org 0x3026
-    rjmp RAM_LOW_GATE
-.org 0x3028
-    rjmp RAM_LOW_GATE
-.org 0x302A
-    rjmp RAM_LOW_GATE
-.org 0x302C
-    rjmp RAM_LOW_GATE
-.org 0x302E
-    rjmp RAM_LOW_GATE
-.org 0x3030
-    rjmp RAM_LOW_GATE
-.org 0x3032
-    rjmp RAM_LOW_GATE
-.org 0x3034
-    rjmp RAM_LOW_GATE
-.org 0x3036
-    rjmp RAM_LOW_GATE
-.org 0x3038
-    rjmp RAM_LOW_GATE
-.org 0x303A
-    rjmp RAM_LOW_GATE
-.org 0x303C
-    rjmp RAM_LOW_GATE
-.org 0x303E
-    rjmp RAM_LOW_GATE
-.org 0x3040
-    rjmp RAM_LOW_GATE
-.org 0x3042
-    rjmp RAM_LOW_GATE
-.org 0x3044
-    rjmp RAM_LOW_GATE
-.org 0x3046
-    rjmp RAM_LOW_GATE
-.org 0x3048
-    rjmp RAM_LOW_GATE
-.org 0x304A
-    rjmp RAM_LOW_GATE
-.org 0x304C
-    rjmp RAM_LOW_GATE
-.org 0x304E
-    rjmp RAM_LOW_GATE
-.org 0x3050
-    rjmp RAM_LOW_GATE
-.org 0x3052
-    rjmp RAM_LOW_GATE
-.org 0x3054
-    rjmp RAM_LOW_GATE
-.org 0x3056
-    rjmp RAM_LOW_GATE
-.org 0x3058
-    rjmp RAM_LOW_GATE
-.org 0x305A
-    rjmp RAM_LOW_GATE
-.org 0x305C
-    rjmp RAM_LOW_GATE
-.org 0x305E
-    rjmp RAM_LOW_GATE
-.org 0x3060
-    rjmp RAM_LOW_GATE
-.org 0x3062
-    rjmp RAM_LOW_GATE
-.org 0x3064
-    rjmp RAM_LOW_GATE
-.org 0x3066
-    rjmp RAM_LOW_GATE
-.org 0x3068
-    rjmp RAM_LOW_GATE
-.org 0x306A
-    rjmp RAM_LOW_GATE
-.org 0x306C
-    rjmp RAM_LOW_GATE
-.org 0x306E
-    rjmp RAM_LOW_GATE
-.org 0x3070
-    rjmp RAM_LOW_GATE
-.org 0x3072
-    rjmp RAM_LOW_GATE
-.org 0x3074
-    rjmp RAM_LOW_GATE
-.org 0x3076
-    rjmp RAM_LOW_GATE
-.org 0x3078
-    rjmp RAM_LOW_GATE
-.org 0x307A
-    rjmp RAM_LOW_GATE
-.org 0x307C
-    rjmp RAM_LOW_GATE
-.org 0x307E
-    rjmp RAM_LOW_GATE
-.org 0x3080
-    rjmp RAM_LOW_GATE
-.org 0x3082
-    rjmp RAM_LOW_GATE
-.org 0x3084
-    rjmp RAM_LOW_GATE
-.org 0x3086
-    rjmp RAM_LOW_GATE
-.org 0x3088
-    rjmp RAM_LOW_GATE
-.org 0x308A
-    rjmp RAM_LOW_GATE
-.org 0x308C
-    rjmp RAM_LOW_GATE
-.org 0x308E
-    rjmp RAM_LOW_GATE
-.org 0x3090
-    rjmp RAM_LOW_GATE
-.org 0x3092
-    rjmp RAM_LOW_GATE
-.org 0x3094
-    rjmp RAM_LOW_GATE
-.org 0x3096
-    rjmp RAM_LOW_GATE
-.org 0x3098
-    rjmp RAM_LOW_GATE
-.org 0x309A
-    rjmp RAM_LOW_GATE
-.org 0x309C
-    rjmp RAM_LOW_GATE
-.org 0x309E
-    rjmp RAM_LOW_GATE
-.org 0x30A0
-    rjmp RAM_LOW_GATE
-.org 0x30A2
-    rjmp RAM_LOW_GATE
-.org 0x30A4
-    rjmp RAM_LOW_GATE
-.org 0x30A6
-    rjmp RAM_LOW_GATE
-.org 0x30A8
-    rjmp RAM_LOW_GATE
-.org 0x30AA
-    rjmp RAM_LOW_GATE
-.org 0x30AC
-    rjmp RAM_LOW_GATE
-.org 0x30AE
-    rjmp RAM_LOW_GATE
-.org 0x30B0
-    rjmp RAM_LOW_GATE
-.org 0x30B2
-    rjmp RAM_LOW_GATE
-.org 0x30B4
-    rjmp RAM_LOW_GATE
-.org 0x30B6
-    rjmp RAM_LOW_GATE
-.org 0x30B8
-    rjmp RAM_LOW_GATE
-.org 0x30BA
-    rjmp RAM_LOW_GATE
-.org 0x30BC
-    rjmp RAM_LOW_GATE
-.org 0x30BE
-    rjmp RAM_LOW_GATE
-.org 0x30C0
-    rjmp RAM_LOW_GATE
-.org 0x30C2
-    rjmp RAM_LOW_GATE
-.org 0x30C4
-    rjmp RAM_LOW_GATE
-.org 0x30C6
-    rjmp RAM_LOW_GATE
-.org 0x30C8
-    rjmp RAM_LOW_GATE
-.org 0x30CA
-    rjmp RAM_LOW_GATE
-.org 0x30CC
-    rjmp RAM_LOW_GATE
-.org 0x30CE
-    rjmp RAM_LOW_GATE
-.org 0x30D0
-    rjmp RAM_LOW_GATE
-.org 0x30D2
-    rjmp RAM_LOW_GATE
-.org 0x30D4
-    rjmp RAM_LOW_GATE
-.org 0x30D6
-    rjmp RAM_LOW_GATE
-.org 0x30D8
-    rjmp RAM_LOW_GATE
-.org 0x30DA
-    rjmp RAM_LOW_GATE
-.org 0x30DC
-    rjmp RAM_LOW_GATE
-.org 0x30DE
-    rjmp RAM_LOW_GATE
-.org 0x30E0
-    rjmp RAM_LOW_GATE
-.org 0x30E2
-    rjmp RAM_LOW_GATE
-.org 0x30E4
-    rjmp RAM_LOW_GATE
-.org 0x30E6
-    rjmp RAM_LOW_GATE
-.org 0x30E8
-    rjmp RAM_LOW_GATE
-.org 0x30EA
-    rjmp RAM_LOW_GATE
-.org 0x30EC
-    rjmp RAM_LOW_GATE
-.org 0x30EE
-    rjmp RAM_LOW_GATE
-.org 0x30F0
-    rjmp RAM_LOW_GATE
-.org 0x30F2
-    rjmp RAM_LOW_GATE
-.org 0x30F4
-    rjmp RAM_LOW_GATE
-.org 0x30F6
-    rjmp RAM_LOW_GATE
-.org 0x30F8
-    rjmp RAM_LOW_GATE
-.org 0x30FA
-    rjmp RAM_LOW_GATE
-.org 0x30FC
-    rjmp RAM_LOW_GATE
-.org 0x30FE
-    rjmp RAM_LOW_GATE
-.org 0x3100
-    rjmp RAM_LOW_GATE
-.org 0x3102
-    rjmp RAM_LOW_GATE
-.org 0x3104
-    rjmp RAM_LOW_GATE
-.org 0x3106
-    rjmp RAM_LOW_GATE
-.org 0x3108
-    rjmp RAM_LOW_GATE
-.org 0x310A
-    rjmp RAM_LOW_GATE
-.org 0x310C
-    rjmp RAM_LOW_GATE
-.org 0x310E
-    rjmp RAM_LOW_GATE
-.org 0x3110
-    rjmp RAM_LOW_GATE
-.org 0x3112
-    rjmp RAM_LOW_GATE
-.org 0x3114
-    rjmp RAM_LOW_GATE
-.org 0x3116
-    rjmp RAM_LOW_GATE
-.org 0x3118
-    rjmp RAM_LOW_GATE
-.org 0x311A
-    rjmp RAM_LOW_GATE
-.org 0x311C
-    rjmp RAM_LOW_GATE
-.org 0x311E
-    rjmp RAM_LOW_GATE
-.org 0x3120
-    rjmp RAM_LOW_GATE
-.org 0x3122
-    rjmp RAM_LOW_GATE
-.org 0x3124
-    rjmp RAM_LOW_GATE
-.org 0x3126
-    rjmp RAM_LOW_GATE
-.org 0x3128
-    rjmp RAM_LOW_GATE
-.org 0x312A
-    rjmp RAM_LOW_GATE
-.org 0x312C
-    rjmp RAM_LOW_GATE
-.org 0x312E
-    rjmp RAM_LOW_GATE
-.org 0x3130
-    rjmp RAM_LOW_GATE
-.org 0x3132
-    rjmp RAM_LOW_GATE
-.org 0x3134
-    rjmp RAM_LOW_GATE
-.org 0x3136
-    rjmp RAM_LOW_GATE
-.org 0x3138
-    rjmp RAM_LOW_GATE
-.org 0x313A
-    rjmp RAM_LOW_GATE
-.org 0x313C
-    rjmp RAM_LOW_GATE
-.org 0x313E
-    rjmp RAM_LOW_GATE
-.org 0x3140
-    rjmp RAM_LOW_GATE
-.org 0x3142
-    rjmp RAM_LOW_GATE
-.org 0x3144
-    rjmp RAM_LOW_GATE
-.org 0x3146
-    rjmp RAM_LOW_GATE
-.org 0x3148
-    rjmp RAM_LOW_GATE
-.org 0x314A
-    rjmp RAM_LOW_GATE
-.org 0x314C
-    rjmp RAM_LOW_GATE
-.org 0x314E
-    rjmp RAM_LOW_GATE
-.org 0x3150
-    rjmp RAM_LOW_GATE
-.org 0x3152
-    rjmp RAM_LOW_GATE
-.org 0x3154
-    rjmp RAM_LOW_GATE
-.org 0x3156
-    rjmp RAM_LOW_GATE
-.org 0x3158
-    rjmp RAM_LOW_GATE
-.org 0x315A
-    rjmp RAM_LOW_GATE
-.org 0x315C
-    rjmp RAM_LOW_GATE
-.org 0x315E
-    rjmp RAM_LOW_GATE
-.org 0x3160
-    rjmp RAM_LOW_GATE
-.org 0x3162
-    rjmp RAM_LOW_GATE
-.org 0x3164
-    rjmp RAM_LOW_GATE
-.org 0x3166
-    rjmp RAM_LOW_GATE
-.org 0x3168
-    rjmp RAM_LOW_GATE
-.org 0x316A
-    rjmp RAM_LOW_GATE
-.org 0x316C
-    rjmp RAM_LOW_GATE
-.org 0x316E
-    rjmp RAM_LOW_GATE
-.org 0x3170
-    rjmp RAM_LOW_GATE
-.org 0x3172
-    rjmp RAM_LOW_GATE
-.org 0x3174
-    rjmp RAM_LOW_GATE
-.org 0x3176
-    rjmp RAM_LOW_GATE
-.org 0x3178
-    rjmp RAM_LOW_GATE
-.org 0x317A
-    rjmp RAM_LOW_GATE
-.org 0x317C
-    rjmp RAM_LOW_GATE
-.org 0x317E
-    rjmp RAM_LOW_GATE
-.org 0x3180
-    rjmp RAM_LOW_GATE
-.org 0x3182
-    rjmp RAM_LOW_GATE
-.org 0x3184
-    rjmp RAM_LOW_GATE
-.org 0x3186
-    rjmp RAM_LOW_GATE
-.org 0x3188
-    rjmp RAM_LOW_GATE
-.org 0x318A
-    rjmp RAM_LOW_GATE
-.org 0x318C
-    rjmp RAM_LOW_GATE
-.org 0x318E
-    rjmp RAM_LOW_GATE
-.org 0x3190
-    rjmp RAM_LOW_GATE
-.org 0x3192
-    rjmp RAM_LOW_GATE
-.org 0x3194
-    rjmp RAM_LOW_GATE
-.org 0x3196
-    rjmp RAM_LOW_GATE
-.org 0x3198
-    rjmp RAM_LOW_GATE
-.org 0x319A
-    rjmp RAM_LOW_GATE
-.org 0x319C
-    rjmp RAM_LOW_GATE
-.org 0x319E
-    rjmp RAM_LOW_GATE
-.org 0x31A0
-    rjmp RAM_LOW_GATE
-.org 0x31A2
-    rjmp RAM_LOW_GATE
-.org 0x31A4
-    rjmp RAM_LOW_GATE
-.org 0x31A6
-    rjmp RAM_LOW_GATE
-.org 0x31A8
-    rjmp RAM_LOW_GATE
-.org 0x31AA
-    rjmp RAM_LOW_GATE
-.org 0x31AC
-    rjmp RAM_LOW_GATE
-.org 0x31AE
-    rjmp RAM_LOW_GATE
-.org 0x31B0
-    rjmp RAM_LOW_GATE
-.org 0x31B2
-    rjmp RAM_LOW_GATE
-.org 0x31B4
-    rjmp RAM_LOW_GATE
-.org 0x31B6
-    rjmp RAM_LOW_GATE
-.org 0x31B8
-    rjmp RAM_LOW_GATE
-.org 0x31BA
-    rjmp RAM_LOW_GATE
-.org 0x31BC
-    rjmp RAM_LOW_GATE
-.org 0x31BE
-    rjmp RAM_LOW_GATE
-.org 0x31C0
-    rjmp RAM_LOW_GATE
-.org 0x31C2
-    rjmp RAM_LOW_GATE
-.org 0x31C4
-    rjmp RAM_LOW_GATE
-.org 0x31C6
-    rjmp RAM_LOW_GATE
-.org 0x31C8
-    rjmp RAM_LOW_GATE
-.org 0x31CA
-    rjmp RAM_LOW_GATE
-.org 0x31CC
-    rjmp RAM_LOW_GATE
-.org 0x31CE
-    rjmp RAM_LOW_GATE
-.org 0x31D0
-    rjmp RAM_LOW_GATE
-.org 0x31D2
-    rjmp RAM_LOW_GATE
-.org 0x31D4
-    rjmp RAM_LOW_GATE
-.org 0x31D6
-    rjmp RAM_LOW_GATE
-.org 0x31D8
-    rjmp RAM_LOW_GATE
-.org 0x31DA
-    rjmp RAM_LOW_GATE
-.org 0x31DC
-    rjmp RAM_LOW_GATE
-.org 0x31DE
-    rjmp RAM_LOW_GATE
-.org 0x31E0
-    rjmp RAM_LOW_GATE
-.org 0x31E2
-    rjmp RAM_LOW_GATE
-.org 0x31E4
-    rjmp RAM_LOW_GATE
-.org 0x31E6
-    rjmp RAM_LOW_GATE
-.org 0x31E8
-    rjmp RAM_LOW_GATE
-.org 0x31EA
-    rjmp RAM_LOW_GATE
-.org 0x31EC
-    rjmp RAM_LOW_GATE
-.org 0x31EE
-    rjmp RAM_LOW_GATE
-.org 0x31F0
-    rjmp RAM_LOW_GATE
-.org 0x31F2
-    rjmp RAM_LOW_GATE
-.org 0x31F4
-    rjmp RAM_LOW_GATE
-.org 0x31F6
-    rjmp RAM_LOW_GATE
-.org 0x31F8
-    rjmp RAM_LOW_GATE
-.org 0x31FA
-    rjmp RAM_LOW_GATE
-.org 0x31FC
-    rjmp RAM_LOW_GATE
-.org 0x31FE
-    rjmp RAM_LOW_GATE
-.org FLASH_TRAMPOLINE_HIGH_GATE
-RAM_HIGH_GATE:
-    jmp RAM_SLOT_GATE
-.endif
-
-; v0.8q: Flash word addresses. A 328 uses 0x0000..0x3FFF.
-.if TARGET_MCU == 328
-    .if FLASH_TRAMPOLINE_HIGH_GATE + 2 > 0x4000
-        .error "328 high trampoline gate outside 32KB Flash"
-    .endif
-    .if (FLASH_TRAMPOLINE_ORG - FLASH_TRAMPOLINE_LOW_GATE) > 2047
-        .error "328 low gate out of RJMP range"
-    .endif
-    .if (FLASH_TRAMPOLINE_HIGH_GATE - FLASH_TRAMPOLINE_ORG) > 2047
-        .error "328 high gate out of RJMP range"
-    .endif
-.endif
+    .dw RAM_NEXT_HANDLER

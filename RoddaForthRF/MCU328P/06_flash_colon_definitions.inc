@@ -138,22 +138,21 @@ XT_FG_STRING:
 .endif ; ENABLE_FLASH_TESTS
 
 ; CR ( -- ) : send CR/LF to the terminal.
+; RADIO-INIT ( -- ): initialise once, including the terminal greeting.
+MakeDef "RADIO-INIT"
+XT_RADIO_INIT:
+    call RADIO_INIT_ONCE
+    jmp NEXT
+
+; Default startup word; exported definition shadows this header.
+MakeDef "AUTOSTARTS"
+XT_AUTOSTARTS_DEFAULT:
+    jmp DOCOL
+    .dw XT_EXIT
+
+.include "08_generated_dictionary.inc"
+
 FLASH_LAST_HEADER:
 MakeDef "CR"
 XT_CR:
-    ldi char, 13
-    call SEND_CHAR
-    ldi char, 10
-    call SEND_CHAR
-    jmp NEXT
-
-; v0.8q: verify the entire primitive/Flash dictionary section.
-FLASH_DICTIONARY_END:
-.if TARGET_MCU == 328
-    .if FLASH_DICTIONARY_END > FLASH_TRAMPOLINE_LOW_GATE
-        .error "328 primitives/dictionary overlap low trampoline gate"
-    .endif
-    .if FLASH_DICTIONARY_END > 0x4000
-        .error "328 primitives/dictionary exceed 32KB Flash"
-    .endif
-.endif
+    jmp OUT_CR

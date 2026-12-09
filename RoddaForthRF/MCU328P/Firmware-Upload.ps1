@@ -2,6 +2,9 @@
 
 Write-Host "Touching $port at 1200 baud..."
 
+# Use Waveshare device programmer with Microchip Studio
+
+
 $serial = New-Object System.IO.Ports.SerialPort
 $serial.PortName = $port
 $serial.BaudRate = 1200

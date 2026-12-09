@@ -1,0 +1,448 @@
+# Data stack operations and underflow recovery
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok
+
+> 10 DUP
+< ok
+
+> .S
+< <2> 10 10
+< ok
+
+> DROP DROP
+< ok
+
+> .S
+< <0>
+< ok
+
+> 10 20 DROP
+< ok
+
+> .S
+< <1> 10
+< ok
+
+> DROP
+< ok
+
+> .S
+< <0>
+< ok
+
+> 10 20 SWAP
+< ok
+
+> .S
+< <2> 20 10
+< ok
+
+> DROP DROP
+< ok
+
+> .S
+< <0>
+< ok
+
+> 10 20 OVER
+< ok
+
+> .S
+< <3> 10 20 10
+< ok
+
+> DROP DROP DROP
+< ok
+
+> .S
+< <0>
+< ok
+
+> 10 20 30 ROT
+< ok
+
+> .S
+< <3> 20 30 10
+< ok
+
+> DROP DROP DROP
+< ok
+
+> .S
+< <0>
+< ok
+
+> 10 20 NIP
+< ok
+
+> .S
+< <1> 20
+< ok
+
+> DROP
+< ok
+
+> .S
+< <0>
+< ok
+
+> 10 20 TUCK
+< ok
+
+> .S
+< <3> 20 10 20
+< ok
+
+> DROP DROP DROP
+< ok
+
+> .S
+< <0>
+< ok
+
+> 10 20 2DUP
+< ok
+
+> .S
+< <4> 10 20 10 20
+< ok
+
+> DROP DROP DROP DROP
+< ok
+
+> .S
+< <0>
+< ok
+
+> -32768 DUP
+< ok
+
+> .S
+< <2> -32768 -32768
+< ok
+
+> DROP DROP
+< ok
+
+> .S
+< <0>
+< ok
+
+> 0 -1 SWAP
+< ok
+
+> .S
+< <2> -1 0
+< ok
+
+> DROP DROP
+< ok
+
+> .S
+< <0>
+< ok
+
+# Underflow on empty stack
+
+> DUP
+< stack underflow
+< ok
+
+> .S
+< <0>
+< ok
+
+> DROP
+< stack underflow
+< ok
+
+> .S
+< <0>
+< ok
+
+> SWAP
+< stack underflow
+< ok
+
+> .S
+< <0>
+< ok
+
+> OVER
+< stack underflow
+< ok
+
+> .S
+< <0>
+< ok
+
+> ROT
+< stack underflow
+< ok
+
+> .S
+< <0>
+< ok
+
+> NIP
+< stack underflow
+< ok
+
+> .S
+< <0>
+< ok
+
+> TUCK
+< stack underflow
+< ok
+
+> .S
+< <0>
+< ok
+
+> 2DUP
+< stack underflow
+< ok
+
+> .S
+< <0>
+< ok
+
+> +
+< stack underflow
+< ok
+
+> .S
+< <0>
+< ok
+
+> -
+< stack underflow
+< ok
+
+> .S
+< <0>
+< ok
+
+> *
+< stack underflow
+< ok
+
+> .S
+< <0>
+< ok
+
+> /
+< stack underflow
+< ok
+
+> .S
+< <0>
+< ok
+
+> MOD
+< stack underflow
+< ok
+
+> .S
+< <0>
+< ok
+
+# Underflow with existing operands
+
+> 10
+< ok
+
+> SWAP
+< stack underflow
+< ok
+
+> .S
+< <1> 10
+< ok
+
+> DROP
+< ok
+
+> 10
+< ok
+
+> OVER
+< stack underflow
+< ok
+
+> .S
+< <1> 10
+< ok
+
+> DROP
+< ok
+
+> 10
+< ok
+
+> ROT
+< stack underflow
+< ok
+
+> .S
+< <1> 10
+< ok
+
+> DROP
+< ok
+
+> 10
+< ok
+
+> NIP
+< stack underflow
+< ok
+
+> .S
+< <1> 10
+< ok
+
+> DROP
+< ok
+
+> 10
+< ok
+
+> TUCK
+< stack underflow
+< ok
+
+> .S
+< <1> 10
+< ok
+
+> DROP
+< ok
+
+> 10
+< ok
+
+> 2DUP
+< stack underflow
+< ok
+
+> .S
+< <1> 10
+< ok
+
+> DROP
+< ok
+
+> 10
+< ok
+
+> +
+< stack underflow
+< ok
+
+> .S
+< <1> 10
+< ok
+
+> DROP
+< ok
+
+> 10
+< ok
+
+> -
+< stack underflow
+< ok
+
+> .S
+< <1> 10
+< ok
+
+> DROP
+< ok
+
+> 10
+< ok
+
+> *
+< stack underflow
+< ok
+
+> .S
+< <1> 10
+< ok
+
+> DROP
+< ok
+
+> 10
+< ok
+
+> /
+< stack underflow
+< ok
+
+> .S
+< <1> 10
+< ok
+
+> DROP
+< ok
+
+> 10
+< ok
+
+> MOD
+< stack underflow
+< ok
+
+> .S
+< <1> 10
+< ok
+
+> DROP
+< ok
+
+> 10 20
+< ok
+
+> ROT
+< stack underflow
+< ok
+
+> .S
+< <2> 10 20
+< ok
+
+> DROP DROP
+< ok
+
+# Recovery
+
+> 10 20 + .
+< 30 ok
+
+> 1 2 3 ROT
+< ok
+
+> .S
+< <3> 2 3 1
+< ok
+
+> DROP DROP DROP
+< ok
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok

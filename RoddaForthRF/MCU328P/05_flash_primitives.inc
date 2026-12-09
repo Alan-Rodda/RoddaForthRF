@@ -1,53 +1,52 @@
 ; Dedicated Flash Forth dictionary (WORD addresses).
-.org FLASH_PRIMITIVES_ORG
+
 ; Linked Flash dictionary: MakeDef emits metadata immediately before AVR code.
 ; Links are Flash WORD addresses, 0 terminates the chain.
 MakeDef "DUP"
 DUP_XT:
-    lds r16, stack_depth
-    tst r16
+    ldi r16, high(data_stack+0)
+    cpi YL, low(data_stack+0)
+    cpc YH, r16
     brne DUP_NONEMPTY
-    call WORD_UNDERFLOW
-    jmp NEXT
+    jmp WORD_UNDERFLOW_NEXT
 DUP_NONEMPTY:
-    cpi r16, 128
+    cpi YH, high(data_stack+256)
     brlo DUP_HAS_ROOM
-    call WORD_OVERFLOW
-    jmp NEXT
+    jmp WORD_OVERFLOW_NEXT
 DUP_HAS_ROOM:
     sbiw r28, 2
     ld r24, Y+
     ld r25, Y+
-    call PUSH_CELL
+    st Y+, r24
+    st Y+, r25
     jmp NEXT
 
 MakeDef "DROP"
 XT_DROP:
-    call POP_CELL
-    brcs DROP_UNDERFLOW
-    jmp NEXT
-
-DROP_UNDERFLOW:
-    call WORD_UNDERFLOW
+    ldi r16, high(data_stack)
+    cpi YL, low(data_stack)
+    cpc YH, r16
+    brne DROP_HAS_ARG
+    jmp WORD_UNDERFLOW_NEXT
+DROP_HAS_ARG:
+    sbiw r28, 2
     jmp NEXT
 
 ; SWAP ( x1 x2 -- x2 x1 )
 MakeDef "SWAP"
 XT_SWAP:
-    lds r16, stack_depth
-    cpi r16, 2
+    ldi r16, high(data_stack+4)
+    cpi YL, low(data_stack+4)
+    cpc YH, r16
     brsh SWAP_OK
-    call WORD_UNDERFLOW
-    jmp NEXT
+    jmp WORD_UNDERFLOW_NEXT
 SWAP_OK:
     ; Exchange the two top cells in place; stack depth and Y unchanged.
     movw r30, r28
-    sbiw r30, 4
-    ld r18, Z+
-    ld r19, Z+
-    ld r20, Z+
-    ld r21, Z+
-    sbiw r30, 4
+    ld r21, -Z
+    ld r20, -Z
+    ld r19, -Z
+    ld r18, -Z
     st Z+, r20
     st Z+, r21
     st Z+, r18
@@ -56,291 +55,351 @@ SWAP_OK:
 
 MakeDef "OVER"
 XT_OVER:
-    lds r16, stack_depth
-    cpi r16, 2
+    ldi r16, high(data_stack+4)
+    cpi YL, low(data_stack+4)
+    cpc YH, r16
     brsh OVER_DEPTH_OK
-    call WORD_UNDERFLOW
-    jmp NEXT
+    jmp WORD_UNDERFLOW_NEXT
 OVER_DEPTH_OK:
-    cpi r16, 128
+    cpi YH, high(data_stack+256)
     brlo OVER_OK
-    call WORD_OVERFLOW
-    jmp NEXT
+    jmp WORD_OVERFLOW_NEXT
 OVER_OK:
     sbiw r28, 4                 ; Y -> x1 (low byte)
     ld r24, Y+
     ld r25, Y+
     adiw r28, 2                 ; Y -> next free
-    call PUSH_CELL
+    st Y+, r24
+    st Y+, r25
     jmp NEXT
 
 ; ROT ( x1 x2 x3 -- x2 x3 x1 )
 MakeDef "ROT"
 XT_ROT:
-    lds r16, stack_depth
-    cpi r16, 3
+    ldi r16, high(data_stack+6)
+    cpi YL, low(data_stack+6)
+    cpc YH, r16
     brsh ROT_OK
-    call WORD_UNDERFLOW
-    jmp NEXT
+    jmp WORD_UNDERFLOW_NEXT
 ROT_OK:
-    ; Rotate three cells in place: x1 x2 x3 -> x2 x3 x1.
     movw r30, r28
-    sbiw r30, 6
-    ld r18, Z+
-    ld r19, Z+
-    ld r20, Z+
-    ld r21, Z+
-    ld r22, Z+
-    ld r23, Z+
-    sbiw r30, 6
+
+    ; Read three cells backwards.
+    ld r23, -Z
+    ld r22, -Z
+    ld r21, -Z
+    ld r20, -Z
+    ld r19, -Z
+    ld r18, -Z
+
+    ; Write three cells forwards in rotated order.
     st Z+, r20
     st Z+, r21
     st Z+, r22
     st Z+, r23
     st Z+, r18
     st Z+, r19
+
     jmp NEXT
 
 MakeDef "NIP"
 XT_NIP:
-    lds r16, stack_depth
-    cpi r16, 2
+    ldi r16, high(data_stack+4)
+    cpi YL, low(data_stack+4)
+    cpc YH, r16
     brsh NIP_OK
-    call WORD_UNDERFLOW
-    jmp NEXT
+    jmp WORD_UNDERFLOW_NEXT
 NIP_OK:
     ; Replace x1 with x2, then discard the original top cell.
-    movw r30, r28
-    sbiw r30, 2
-    ld r18, Z+
-    ld r19, Z+
-    sbiw r30, 4
-    st Z+, r18
-    st Z+, r19
+    ld r19, -Y
+    ld r18, -Y
     sbiw r28, 2
-    dec r16
-    sts stack_depth, r16
+    st Y+, r18
+    st Y+, r19
     jmp NEXT
 
 MakeDef "TUCK"
 XT_TUCK:
-    lds r16, stack_depth
-    cpi r16, 2
+    ldi r16, high(data_stack+4)
+    cpi YL, low(data_stack+4)
+    cpc YH, r16
     brsh TUCK_DEPTH_OK
-    call WORD_UNDERFLOW
-    jmp NEXT
+    jmp WORD_UNDERFLOW_NEXT
 TUCK_DEPTH_OK:
-    cpi r16, 128
+    cpi YH, high(data_stack+256)
     brlo TUCK_OK
-    call WORD_OVERFLOW
-    jmp NEXT
+    jmp WORD_OVERFLOW_NEXT
 TUCK_OK:
     ; x1 x2 -> x2 x1 x2, using the verified free cell above Y.
-    movw r30, r28
-    sbiw r30, 4
-    ld r18, Z+
-    ld r19, Z+
-    ld r20, Z+
-    ld r21, Z+
-    sbiw r30, 4
-    st Z+, r20
-    st Z+, r21
-    st Z+, r18
-    st Z+, r19
-    st Z+, r20
-    st Z+, r21
-    adiw r28, 2
-    inc r16
-    sts stack_depth, r16
+    ld r21, -Y
+    ld r20, -Y
+    ld r19, -Y
+    ld r18, -Y
+    st Y+, r20
+    st Y+, r21
+    st Y+, r18
+    st Y+, r19
+    st Y+, r20
+    st Y+, r21
     jmp NEXT
 
 MakeDef "2DUP"
 XT_TWO_DUP:
-    lds r16, stack_depth
-    cpi r16, 2
+    ldi r16, high(data_stack+4)
+    cpi YL, low(data_stack+4)
+    cpc YH, r16
     brsh TWO_DUP_DEPTH_OK
-    call WORD_UNDERFLOW
-    jmp NEXT
+    jmp WORD_UNDERFLOW_NEXT
 TWO_DUP_DEPTH_OK:
-    cpi r16, 127               ; needs two free cells
+    ldi r16, high(data_stack+254)
+    cpi YL, low(data_stack+254)
+    cpc YH, r16               ; needs two free cells
     brlo TWO_DUP_OK
-    call WORD_OVERFLOW
-    jmp NEXT
+    jmp WORD_OVERFLOW_NEXT
 TWO_DUP_OK:
     sbiw r28, 4
     ld r12, Y+
     ld r13, Y+
     ld r14, Y+
     ld r15, Y+
-    movw r24, r12
-    call PUSH_CELL
-    movw r24, r14
-    call PUSH_CELL
+    st Y+, r12
+    st Y+, r13
+    st Y+, r14
+    st Y+, r15
     jmp NEXT
 
 MakeDef "+"
 XT_PLUS:
-    lds r16, stack_depth
-    cpi r16, 2
+    ldi r16, high(data_stack+4)
+    cpi YL, low(data_stack+4)
+    cpc YH, r16
     brsh PLUS_HAS_ARGS
-    call WORD_UNDERFLOW
-    jmp NEXT
+    jmp WORD_UNDERFLOW_NEXT
 PLUS_HAS_ARGS:
-    call POP_CELL
-    movw r12, r24
-    call POP_CELL
+    ld r13, -Y
+    ld r12, -Y
+    ld r25, -Y
+    ld r24, -Y
     add r24, r12
     adc r25, r13
-    call PUSH_CELL
+    st Y+, r24
+    st Y+, r25
     jmp NEXT
 
 ; - ( n1 n2 -- n1-n2 ) 16-bit subtraction.
 MakeDef "-"
 XT_MINUS:
-    lds r16, stack_depth
-    cpi r16, 2
+    ldi r16, high(data_stack+4)
+    cpi YL, low(data_stack+4)
+    cpc YH, r16
     brsh MINUS_HAS_ARGS
-    call WORD_UNDERFLOW
-    jmp NEXT
+    jmp WORD_UNDERFLOW_NEXT
 MINUS_HAS_ARGS:
-    call POP_CELL                 ; n2
-    movw r12, r24
-    call POP_CELL                 ; n1
+    ld r13, -Y
+    ld r12, -Y
+    ld r25, -Y
+    ld r24, -Y
     sub r24, r12
     sbc r25, r13
-    call PUSH_CELL
+    st Y+, r24
+    st Y+, r25
     jmp NEXT
 
 ; 0= ( n -- flag ) 0xFFFF if zero, else 0.
 MakeDef "0="
 XT_ZERO_EQUAL:
-    lds r16, stack_depth
-    tst r16
+    ldi r16, high(data_stack+0)
+    cpi YL, low(data_stack+0)
+    cpc YH, r16
     brne ZERO_EQUAL_HAS_ARG
-    call WORD_UNDERFLOW
-    jmp NEXT
+    jmp WORD_UNDERFLOW_NEXT
 ZERO_EQUAL_HAS_ARG:
-    call POP_CELL
+    ld r25, -Y
+    ld r24, -Y
     or r24, r25
-    breq ZERO_EQUAL_TRUE
-    clr r24
-    clr r25
-    call PUSH_CELL
-    jmp NEXT
-ZERO_EQUAL_TRUE:
-    ldi r24, 0xFF
-    ldi r25, 0xFF
-    call PUSH_CELL
-    jmp NEXT
+    breq COMPARE_TRUE
+    rjmp COMPARE_FALSE
 
 ; = ( n1 n2 -- flag ) true if cells are identical.
 MakeDef "="
 XT_EQUAL:
-    lds r16, stack_depth
-    cpi r16, 2
+    ldi r16, high(data_stack+4)
+    cpi YL, low(data_stack+4)
+    cpc YH, r16
     brsh EQUAL_HAS_ARGS
-    call WORD_UNDERFLOW
-    jmp NEXT
+    jmp WORD_UNDERFLOW_NEXT
 EQUAL_HAS_ARGS:
-    call POP_CELL                 ; n2
-    movw r12, r24
-    call POP_CELL                 ; n1
+    ld r13, -Y
+    ld r12, -Y
+    ld r25, -Y
+    ld r24, -Y
     cp r24, r12
     cpc r25, r13
-    breq EQUAL_TRUE
-    clr r24
-    clr r25
-    call PUSH_CELL
-    jmp NEXT
-EQUAL_TRUE:
-    ldi r24, 0xFF
-    ldi r25, 0xFF
-    call PUSH_CELL
-    jmp NEXT
+    breq COMPARE_TRUE
+    rjmp COMPARE_FALSE
 
 ; < ( n1 n2 -- flag ) signed 16-bit comparison.
 ; CP/CPC establishes signed S = N xor V, tested by BRLT.
 MakeDef "<"
 XT_LESS_THAN:
-    lds r16, stack_depth
-    cpi r16, 2
+    ldi r16, high(data_stack+4)
+    cpi YL, low(data_stack+4)
+    cpc YH, r16
     brsh LESS_THAN_HAS_ARGS
-    call WORD_UNDERFLOW
-    jmp NEXT
+    jmp WORD_UNDERFLOW_NEXT
 LESS_THAN_HAS_ARGS:
-    call POP_CELL                 ; n2
-    movw r12, r24
-    call POP_CELL                 ; n1
+    ld r13, -Y
+    ld r12, -Y
+    ld r25, -Y
+    ld r24, -Y
     cp r24, r12
     cpc r25, r13
-    brlt LESS_THAN_TRUE
-    clr r24
-    clr r25
-    call PUSH_CELL
+    brlt COMPARE_TRUE
+COMPARE_FALSE:
+    st Y+, ZERO
+    st Y+, ZERO
     jmp NEXT
-LESS_THAN_TRUE:
+COMPARE_TRUE:
     ldi r24, 0xFF
-    ldi r25, 0xFF
-    call PUSH_CELL
+    st Y+, r24
+    st Y+, r24
     jmp NEXT
 
 ; . ( n -- ): print and consume one signed 16-bit cell, followed by a space.
 MakeDef "."
 XT_DOT:
-    call POP_CELL
-    brcs DOT_UNDER
-    call PRINT_SIGNED
+    ldi r16, high(data_stack)
+    cpi YL, low(data_stack)
+    cpc YH, r16
+    brne DOT_HAS_ARG
+    jmp WORD_UNDERFLOW_NEXT
+DOT_HAS_ARG:
+    ld r25, -Y
+    ld r24, -Y
+    ldi r16, low(DOT_SPACE)
+    mov r8, r16
+    ldi r16, high(DOT_SPACE)
+    mov r9, r16
+    jmp OUT_SIGNED
+DOT_SPACE:
     ldi char, ' '
-    call SEND_CHAR
-    jmp NEXT
-DOT_UNDER:
-    call WORD_UNDERFLOW
-    jmp NEXT
+    ldi ZL, low(NEXT)
+    ldi ZH, high(NEXT)
+    jmp RADIO_CHAR_CONT
 
 MakeDef ".S"
     ldi char, '<'
-    call SEND_CHAR
-    lds r24, stack_depth
+    ldi ZL, low(DOTS_DEPTH)
+    ldi ZH, high(DOTS_DEPTH)
+    jmp RADIO_CHAR_CONT
+DOTS_DEPTH:
+    ldi r24, high(data_stack)
+    cp r24, YH
+    mov r24, YL
+    ror r24
     clr r25
-    call PRINT_U16
+    ldi r16, low(DOTS_CLOSE)
+    mov r8, r16
+    ldi r16, high(DOTS_CLOSE)
+    mov r9, r16
+    jmp OUT_UNSIGNED
+DOTS_CLOSE:
     ldi char, '>'
-    call SEND_CHAR
+    ldi ZL, low(DOTS_INIT)
+    ldi ZH, high(DOTS_INIT)
+    jmp RADIO_CHAR_CONT
+DOTS_INIT:
     ldi r16, low(data_stack)
     mov r10, r16
     ldi r16, high(data_stack)
     mov r11, r16
-    lds r16, stack_depth
-    mov r9, r16
 DOTS_LOOP:
-    tst r9
+    cp r10, YL
+    cpc r11, YH
     breq DOTS_DONE
     ldi char, ' '
-    call SEND_CHAR
-    movw r30, r10
+    ldi ZL, low(DOTS_CELL)
+    ldi ZH, high(DOTS_CELL)
+    jmp RADIO_CHAR_CONT
+DOTS_CELL:
+    movw ZL, r10
     ld r24, Z+
     ld r25, Z+
-    movw r10, r30
-    call PRINT_SIGNED
-    dec r9
-    rjmp DOTS_LOOP
+    movw r10, ZL
+    ldi r16, low(DOTS_LOOP)
+    mov r8, r16
+    ldi r16, high(DOTS_LOOP)
+    mov r9, r16
+    jmp OUT_SIGNED
 DOTS_DONE:
+    jmp OUT_CR
+
+; Numeric output: r8:r9 final continuation, r12:r13 remainder.
+; X points to decimal powers; r17 digit count; r14 digit; r15 leading flag.
+OUT_SIGNED:
+    sbrs r25, 7
+    rjmp OUT_UNSIGNED
+    com r24
+    com r25
+    adiw r24, 1
+    movw r12, r24
+    ldi char, '-'
+    ldi ZL, low(OUT_MAGNITUDE)
+    ldi ZH, high(OUT_MAGNITUDE)
+    jmp RADIO_CHAR_CONT
+OUT_MAGNITUDE:
+    movw r24, r12
+OUT_UNSIGNED:
+    movw r12, r24
+    ldi XL, low(DEC_POWERS*2)
+    ldi XH, high(DEC_POWERS*2)
+    ldi r17, 5
+    clr r15
+OUT_DIGIT:
+    movw ZL, XL
+    lpm r20, Z+
+    lpm r21, Z+
+    movw XL, ZL
+    clr r14
+OUT_SUB:
+    cp r12, r20
+    cpc r13, r21
+    brlo OUT_DIGIT_READY
+    sub r12, r20
+    sbc r13, r21
+    inc r14
+    rjmp OUT_SUB
+OUT_DIGIT_READY:
+    tst r14
+    brne OUT_PRINT_DIGIT
+    tst r15
+    brne OUT_PRINT_DIGIT
+    cpi r17, 1
+    brne OUT_SKIP_DIGIT
+OUT_PRINT_DIGIT:
+    ldi r16, 1
+    mov r15, r16
+    mov char, r14
+    subi char, -48
+    ldi ZL, low(OUT_SKIP_DIGIT)
+    ldi ZH, high(OUT_SKIP_DIGIT)
+    jmp RADIO_CHAR_CONT
+OUT_SKIP_DIGIT:
+    dec r17
+    brne OUT_DIGIT
+    movw ZL, r8
+    ijmp
+
+OUT_CR:
     ldi char, 13
-    call SEND_CHAR
+    ldi ZL, low(OUT_LF)
+    ldi ZH, high(OUT_LF)
+    jmp RADIO_CHAR_CONT
+OUT_LF:
     ldi char, 10
-    call SEND_CHAR
-    jmp NEXT
-
-WORD_UNDERFLOW:
-    ldi ZL, low(MSG_UNDER*2)
-    ldi ZH, high(MSG_UNDER*2)
-	call PRINT_FLASH
-    ret
-
-WORD_OVERFLOW:
-    ldi ZL, low(MSG_OVER*2)
-    ldi ZH, high(MSG_OVER*2)
-    call PRINT_FLASH
-    ret
+    ldi ZL, low(NEXT)
+    ldi ZH, high(NEXT)
+    jmp RADIO_CHAR_CONT
 
 ; First threaded definition: duplicates the TOP cell twice.
 ; (A true 2DUP needs OVER OVER, not DUP DUP.)
@@ -358,12 +417,15 @@ XT_DUP2:
     ; RuntimeName for ." (two characters): pad, marker, name, length.
     .db 0, 0xA5, 0x5A, 0x2E, 0x22, 2
 XT_DOT_QUOTE:
-    ; Mirrored SRAM thread IP = 0x6000..0x6FFF. Other IPs are Flash.
-    ; Keep the original SRAM runtime unchanged.
-    mov r18, r3
-    andi r18, 0xF0
-    cpi r18, 0x60
-    breq DQ_RUNTIME_RAM
+    ldi ZL, low(DQ_READ_SELECT)
+    ldi ZH, high(DQ_READ_SELECT)
+    add ZL, INLINE_OFFSET
+    adc ZH, ZERO
+    clr INLINE_OFFSET
+    ijmp
+DQ_READ_SELECT:
+    rjmp DQ_RUNTIME_FLASH
+    rjmp DQ_RUNTIME_RAM
 
 DQ_RUNTIME_FLASH:
     ; Read the inline 16-bit character count from Flash.
@@ -380,17 +442,14 @@ DQ_RUNTIME_FLASH:
     adiw r24, 1
     movw r2, r24
     ; Output exactly count characters from Flash.
-    call SEND_FLASH_BYTES
-    jmp NEXT
+    movw XL, r12
+    jmp OUT_FLASH_BYTES
 
 DQ_RUNTIME_RAM:
     movw r24, r2
     lsr r25
     ror r24
-.if TARGET_MCU == 328
-    subi r24, low(RAM_XT_OFFSET)
-    sbci r25, high(RAM_XT_OFFSET)
-.endif
+    andi r24, 0xFE
     movw XL, r24
     ld r14, X+
     ld r15, X+
@@ -410,36 +469,41 @@ DQ_RUNTIME_ADVANCE:
     clr r21
 DQ_RUNTIME_SEND:
     movw r2, r24
-    call SEND_RAM_BYTES
-    jmp NEXT
+    jmp OUT_RAM_BYTES
 
-; Send r15:r14 bytes from Flash address r13:r12.
-; Preserve the Flash pointer and remaining length across radio sends.
-SEND_FLASH_BYTES:
+ ; Counted runtime output. X pointer and r15:r14 count survive radio.
+OUT_FLASH_BYTES:
     mov r18, r14
     or r18, r15
-    breq SFB_DONE
-SFB_NEXT:
-    movw ZL, r12
+    brne OUT_FLASH_CHAR
+    jmp NEXT
+OUT_FLASH_CHAR:
+    movw ZL, XL
     lpm char, Z+
-    movw r12, ZL
-    push r12
-    push r13
-    push r14
-    push r15
-    call SEND_CHAR
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    movw r24, r14
-    sbiw r24, 1
-    movw r14, r24
+    movw XL, ZL
+    ldi ZL, low(OUT_FLASH_ADVANCE)
+    ldi ZH, high(OUT_FLASH_ADVANCE)
+    jmp RADIO_CHAR_CONT
+OUT_FLASH_ADVANCE:
+    ldi r16, 1
+    sub r14, r16
+    sbc r15, ZERO
+    rjmp OUT_FLASH_BYTES
+OUT_RAM_BYTES:
     mov r18, r14
     or r18, r15
-    brne SFB_NEXT
-SFB_DONE:
-    ret
+    brne OUT_RAM_CHAR
+    jmp NEXT
+OUT_RAM_CHAR:
+    ld char, X+
+    ldi ZL, low(OUT_RAM_ADVANCE)
+    ldi ZH, high(OUT_RAM_ADVANCE)
+    jmp RADIO_CHAR_CONT
+OUT_RAM_ADVANCE:
+    ldi r16, 1
+    sub r14, r16
+    sbc r15, ZERO
+    rjmp OUT_RAM_BYTES
 
 ; S" runtime: inline count and packed bytes follow this XT.
 ; IP is a byte address scaled by 2; SRAM address = IP/2.
@@ -449,6 +513,7 @@ XT_S_QUOTE:
     movw r24, r2
     lsr r25
     ror r24
+    andi r24, 0xFE
     movw XL, r24
     ld r14, X+
     ld r15, X+
@@ -469,16 +534,18 @@ SQ_RUNTIME_ADVANCE:
     clr r21
 SQ_RUNTIME_PUSH:
     movw r2, r24
-    movw r24, r12
-    call PUSH_CELL
-    brcs SQ_RUNTIME_OVERFLOW
-    movw r24, r14
-    call PUSH_CELL
-    brcs SQ_RUNTIME_OVERFLOW
+    ; Preserve the original sequential push semantics on overflow.
+    cpi YH, high(data_stack+256)
+    brsh SQ_RUNTIME_OVERFLOW
+    st Y+, r12
+    st Y+, r13
+    cpi YH, high(data_stack+256)
+    brsh SQ_RUNTIME_OVERFLOW
+    st Y+, r14
+    st Y+, r15
     jmp NEXT
 SQ_RUNTIME_OVERFLOW:
-    call WORD_OVERFLOW
-    jmp NEXT
+    jmp WORD_OVERFLOW_NEXT
 
 ; EXIT ( -- ) returns immediately from the current colon definition.
 ; Also used internally by the compiler for the terminating semicolon.
@@ -520,14 +587,12 @@ XT_I:
     brne I_FRAME_POSSIBLE
     cpi XL, 4
     brsh I_FRAME_POSSIBLE
-    call WORD_UNDERFLOW
-    jmp NEXT
+    jmp RETURN_UNDERFLOW_NEXT
 I_FRAME_POSSIBLE:
     sbiw XL, 4
     ld r24, X+
     ld r25, X
-    call PUSH_CELL
-    jmp NEXT
+    rjmp LOOP_INDEX_PUSH
 
 ; J ( -- outer-index )
 ; Read the next enclosing DO loop's index. The inner loop uses 4 bytes,
@@ -540,13 +605,18 @@ XT_J:
     brne J_FRAMES_POSSIBLE
     cpi XL, 8
     brsh J_FRAMES_POSSIBLE
-    call WORD_UNDERFLOW
-    jmp NEXT
+    jmp RETURN_UNDERFLOW_NEXT
 J_FRAMES_POSSIBLE:
     sbiw XL, 8
     ld r24, X+
     ld r25, X
-    call PUSH_CELL
+LOOP_INDEX_PUSH:
+    cpi YH, high(data_stack+256)
+    brlo LOOP_INDEX_HAS_ROOM
+    jmp WORD_OVERFLOW_NEXT
+LOOP_INDEX_HAS_ROOM:
+    st Y+, r24
+    st Y+, r25
     jmp NEXT
 
 ; UNLOOP ( R: loop-frame -- )
@@ -557,27 +627,16 @@ J_FRAMES_POSSIBLE:
 MakeDef "UNLOOP"
 XT_UNLOOP:
     movw r26, FRP_L
-    ; Return-stack region is 0x2C00..0x2CFF; require >=4 bytes.
+    ; Return-stack region is 0x0500..0x05FF; require >=4 bytes.
     cpi r27, high(return_stack)
     brne UNLOOP_FRAME_POSSIBLE
     cpi r26, 4
     brsh UNLOOP_FRAME_POSSIBLE
-    call WORD_UNDERFLOW
-    jmp NEXT
+    jmp RETURN_UNDERFLOW_NEXT
 UNLOOP_FRAME_POSSIBLE:
     sbiw r26, 4
     movw FRP_L, r26
     jmp NEXT
-
-; R.S is an optional diagnostic primitive. It jumps to a wrapper
-; that calls the RET-based dump helper and then resumes NEXT.
-; Flash dictionary name for the hard-coded RAM definition.
-; Its XT enters the RAM trampoline at word address 0x3000.
-MakeDef "RDOUBLE"
-XT_RDOUBLE:
-    ldi ZL, low(RAM_ENTRY_SLOT)
-    ldi ZH, high(RAM_ENTRY_SLOT)
-    jmp RAM_ENTRY_SLOT
 
  ; HERE ( -- addr ): next free unified RAM dictionary byte address.
 ; Diagnostic primitive; leaves compiler and allocation pointers unchanged.
@@ -585,41 +644,51 @@ MakeDef "HERE"
 XT_HERE:
     lds r24, ram_thread_here
     lds r25, ram_thread_here+1
-    call PUSH_CELL
+    cpi YH, high(data_stack+256)
+    brsh HERE_DONE
+    st Y+, r24
+    st Y+, r25
+HERE_DONE:
     jmp NEXT
 
 ; ALLOT ( n -- ): advance unified HERE by n bytes.
-; Reject negative sizes and allocation beyond 0x3800.
+; Reject negative sizes and allocation beyond RAM_DICT_END.
 MakeDef "ALLOT"
 XT_ALLOT:
-    call POP_CELL
-    brcs ALLOT_UNDER
+    ldi r16, high(data_stack)
+    cpi YL, low(data_stack)
+    cpc YH, r16
+    breq ALLOT_UNDER
+    ld r25, -Y
+    ld r24, -Y
     ; No negative ALLOT: it could overwrite live dictionary entries.
     sbrc r25, 7
-    rjmp ALLOT_INVALID
+    rjmp ALLOT_NEGATIVE
     lds XL, ram_here
     lds XH, ram_here+1
     add XL, r24
     adc XH, r25
-    cpi XH, high(RAM_DICT_END)
+    ; HERE may equal the exclusive dictionary end.
+    cpi XL, low(RAM_DICT_END)
+    ldi r16, high(RAM_DICT_END)
+    cpc XH, r16
     brlo ALLOT_OK
-    ; Restore n if allocation fails.
-    call PUSH_CELL
-    call WORD_OVERFLOW
-    jmp NEXT
+    breq ALLOT_OK
+ALLOT_INVALID:
+    ; Restore n on failure; the two bytes were just popped.
+    adiw YL, 2
+    jmp DICT_FULL_NEXT
+ALLOT_NEGATIVE:
+    adiw YL, 2
+    jmp ALLOT_INVALID_NEXT
 ALLOT_OK:
     sts ram_here, XL
     sts ram_here+1, XH
     sts ram_thread_here, XL
     sts ram_thread_here+1, XH
     jmp NEXT
-ALLOT_INVALID:
-    call PUSH_CELL
-    call WORD_OVERFLOW
-    jmp NEXT
 ALLOT_UNDER:
-    call WORD_UNDERFLOW
-    jmp NEXT
+    jmp WORD_UNDERFLOW_NEXT
 
 ; , ( x -- ): store one 16-bit cell at HERE, advance HERE by two.
 ; Works on odd addresses too, though the next CREATE aligns its header.
@@ -633,8 +702,12 @@ XT_COMMA:
     cpi XL, 0xFF
     brsh COMMA_FULL
 COMMA_ROOM:
-    call POP_CELL
-    brcs COMMA_UNDER
+    ldi r16, high(data_stack)
+    cpi YL, low(data_stack)
+    cpc YH, r16
+    breq COMMA_UNDER
+    ld r25, -Y
+    ld r24, -Y
     st X+, r24
     st X+, r25
     sts ram_here, XL
@@ -643,25 +716,24 @@ COMMA_ROOM:
     sts ram_thread_here+1, XH
     jmp NEXT
 COMMA_FULL:
-    call WORD_OVERFLOW
-    jmp NEXT
+    jmp DICT_FULL_NEXT
 COMMA_UNDER:
-    call WORD_UNDERFLOW
-    jmp NEXT
+    jmp WORD_UNDERFLOW_NEXT
 
 ; C, ( char -- ): store the low byte at HERE and advance HERE by one.
 ; Keep both unified dictionary pointers synchronized; reject a full dictionary.
 MakeDef "C,"
 XT_CCOMMA:
-    lds r16, stack_depth
-    tst r16
+    ldi r16, high(data_stack+0)
+    cpi YL, low(data_stack+0)
+    cpc YH, r16
     breq CCOMMA_UNDER
     lds XL, ram_here
     lds XH, ram_here+1
     cpi XH, high(RAM_DICT_END)
     brsh CCOMMA_FULL
-    call POP_CELL
-    brcs CCOMMA_UNDER
+    ld r25, -Y
+    ld r24, -Y
     st X+, r24
     sts ram_here, XL
     sts ram_here+1, XH
@@ -669,79 +741,82 @@ XT_CCOMMA:
     sts ram_thread_here+1, XH
     jmp NEXT
 CCOMMA_FULL:
-    call WORD_OVERFLOW
-    jmp NEXT
+    jmp DICT_FULL_NEXT
 CCOMMA_UNDER:
-    call WORD_UNDERFLOW
-    jmp NEXT
+    jmp WORD_UNDERFLOW_NEXT
 
 ; @ ( addr -- x ): fetch little-endian 16-bit cell from SRAM.
 MakeDef "@"
 XT_FETCH:
-    call POP_CELL
-    brcs FETCH_UNDER
-    movw XL, r24
+    ldi r16, high(data_stack)
+    cpi YL, low(data_stack)
+    cpc YH, r16
+    brne FETCH_HAS_ARG
+    jmp WORD_UNDERFLOW_NEXT
+FETCH_HAS_ARG:
+    ld XH, -Y
+    ld XL, -Y
     ld r24, X+
     ld r25, X
-    call PUSH_CELL
-    jmp NEXT
-FETCH_UNDER:
-    call WORD_UNDERFLOW
+    st Y+, r24
+    st Y+, r25
     jmp NEXT
 
 ; ! ( x addr -- ): store little-endian 16-bit cell to SRAM.
 MakeDef "!"
 XT_STORE:
-    lds r16, stack_depth
-    cpi r16, 2
-    brlo STORE_UNDER
-    call POP_CELL                 ; addr
-    movw r12, r24
-    call POP_CELL                 ; x
-    movw XL, r12
+    ldi r16, high(data_stack+4)
+    cpi YL, low(data_stack+4)
+    cpc YH, r16
+    brsh STORE_HAS_ARGS
+    jmp WORD_UNDERFLOW_NEXT
+STORE_HAS_ARGS:
+    ld XH, -Y
+    ld XL, -Y
+    ld r25, -Y
+    ld r24, -Y
     st X+, r24
     st X, r25
-    jmp NEXT
-STORE_UNDER:
-    call WORD_UNDERFLOW
     jmp NEXT
 
 ; C@ ( c-addr -- char ): fetch unsigned byte, zero-extended.
 MakeDef "C@"
 XT_CFETCH:
-    call POP_CELL
-    brcs CFETCH_UNDER
-    movw XL, r24
+    ldi r16, high(data_stack)
+    cpi YL, low(data_stack)
+    cpc YH, r16
+    brne CFETCH_HAS_ARG
+    jmp WORD_UNDERFLOW_NEXT
+CFETCH_HAS_ARG:
+    ld XH, -Y
+    ld XL, -Y
     ld r24, X
-    clr r25
-    call PUSH_CELL
-    jmp NEXT
-CFETCH_UNDER:
-    call WORD_UNDERFLOW
+    st Y+, r24
+    st Y+, ZERO
     jmp NEXT
 
 ; C! ( char c-addr -- ): store low byte to SRAM.
 MakeDef "C!"
 XT_CSTORE:
-    lds r16, stack_depth
-    cpi r16, 2
-    brlo CSTORE_UNDER
-    call POP_CELL                 ; c-addr
-    movw r12, r24
-    call POP_CELL                 ; char
-    movw XL, r12
+    ldi r16, high(data_stack+4)
+    cpi YL, low(data_stack+4)
+    cpc YH, r16
+    brsh CSTORE_HAS_ARGS
+    jmp WORD_UNDERFLOW_NEXT
+CSTORE_HAS_ARGS:
+    ld XH, -Y
+    ld XL, -Y
+    ld r25, -Y
+    ld r24, -Y
     st X, r24
     jmp NEXT
-CSTORE_UNDER:
-    call WORD_UNDERFLOW
-    jmp NEXT
 
 
-; ===== Signed arithmetic (16-bit cells, double cells low first) =====
+; ===== Signed arithmetic: direct stack access and jump continuations =====
+; r26 is scratch result mode; r2:r3 (IP) and r4:r5 (FRP) untouched.
 ; MUL16_FULL: r25:r24 * r23:r22 -> r11:r10:r9:r8 (32-bit signed).
 ; Uses four 8x8 unsigned MULs and sign corrections. r1 restored to zero.
 MUL16_FULL:
-    push r3                   ; preserve register-resident Forth IP
     mov r14, r25                ; original sign bytes (r4:r5 reserved for FRP)
     mov r15, r23
     mul r24, r22
@@ -751,12 +826,11 @@ MUL16_FULL:
     mul r25, r22
     add r9, r0
     adc r10, r1
-    clr r3
-    adc r11, r3
+    adc r11, ZERO
     mul r24, r23
     add r9, r0
     adc r10, r1
-    adc r11, r3
+    adc r11, ZERO
     mul r25, r23
     add r10, r0
     adc r11, r1
@@ -772,22 +846,27 @@ MUL_NO_SIGN_A:
     sbc r11, r25
 MUL_NO_SIGN_B:
     clr r1
-    pop r3
-    ret
+    tst r26
+    brne MUL_DIVIDE
+    st Y+, r8
+    st Y+, r9
+    st Y+, r10
+    st Y+, r11
+    jmp NEXT
+MUL_DIVIDE:
+    rjmp DIV32_16
 
-; DIV32_16: signed 32-bit r11:r10:r9:r8 divided by signed 16-bit r7:r6.
+; DIV32_16: signed 32-bit r11:r10:r9:r8 divided by signed 16-bit r21:r20.
 ; Result: quotient r11:r10:r9:r8, remainder r13:r12 (signed, follows dividend).
 ; Carry set on zero divisor or quotient outside signed 16-bit range.
 ; Uses unsigned 32-bit restoring division, 32 iterations.
 DIV32_16:
-    push r2                   ; preserve Forth IP across division
-    push r3
-    mov r2, r11                ; dividend sign
-    mov r3, r7                 ; divisor sign
-    mov r16, r6
-    or r16, r7
+    mov r18, r11                ; dividend sign
+    mov r19, r21                 ; divisor sign
+    mov r16, r20
+    or r16, r21
     brne DIV_DIVISOR_OK
-    jmp DIV_BAD
+    jmp DIV_ZERO_NEXT
 DIV_DIVISOR_OK:
     sbrs r11, 7
     rjmp DIV_NUM_POS
@@ -797,19 +876,17 @@ DIV_DIVISOR_OK:
     com r11
     ldi r16, 1
     add r8, r16
-    clr r16
-    adc r9, r16
-    adc r10, r16
-    adc r11, r16
+    adc r9, ZERO
+    adc r10, ZERO
+    adc r11, ZERO
 DIV_NUM_POS:
-    sbrs r7, 7
+    sbrs r21, 7
     rjmp DIV_DEN_POS
-    com r6
-    com r7
+    com r20
+    com r21
     ldi r16, 1
-    add r6, r16
-    clr r16
-    adc r7, r16
+    add r20, r16
+    adc r21, ZERO
 DIV_DEN_POS:
     clr r12
     clr r13
@@ -830,23 +907,22 @@ DIV_BIT:
     brne DIV_SUB
     tst r14
     brne DIV_SUB
-    cp r12, r6
-    cpc r13, r7
+    cp r12, r20
+    cpc r13, r21
     brlo DIV_NO_SUB
 DIV_SUB:
-    sub r12, r6
-    sbc r13, r7
-    clr r16
-    sbc r14, r16
-    sbc r15, r16
+    sub r12, r20
+    sbc r13, r21
+    sbc r14, ZERO
+    sbc r15, ZERO
     ldi r16, 1
     or r8, r16                ; quotient low bit
 DIV_NO_SUB:
     dec r17
     brne DIV_BIT
     ; sign quotient = dividend xor divisor
-    mov r16, r2
-    eor r16, r3
+    mov r16, r18
+    eor r16, r19
     sbrs r16, 7
     rjmp DIV_QUOT_POS
     com r8
@@ -855,19 +931,17 @@ DIV_NO_SUB:
     com r11
     ldi r16, 1
     add r8, r16
-    clr r16
-    adc r9, r16
-    adc r10, r16
-    adc r11, r16
+    adc r9, ZERO
+    adc r10, ZERO
+    adc r11, ZERO
 DIV_QUOT_POS:
-    sbrs r2, 7
+    sbrs r18, 7
     rjmp DIV_REM_POS
     com r12
     com r13
     ldi r16, 1
     add r12, r16
-    clr r16
-    adc r13, r16
+    adc r13, ZERO
 DIV_REM_POS:
     ; signed 16-bit quotient must be sign extension of low word
     mov r16, r9
@@ -877,268 +951,202 @@ DIV_REM_POS:
     brne DIV_BAD
     cp r11, r16
     brne DIV_BAD
-    clc
-    pop r3
-    pop r2
-    ret
+    rjmp ARITH_RESULT
 DIV_BAD:
-    sec
-    pop r3
-    pop r2
-    ret
+    jmp ARITH_OVERFLOW_NEXT
 
-; Common /MOD calculation from two cells, signed division truncated toward zero.
-; Caller checks depth >= 2. Returns quotient r9:r8, remainder r13:r12.
 DIV_TWO_CELLS:
-    call POP_CELL               ; divisor
-    movw r6, r24
-    call POP_CELL               ; dividend
-    movw r8, r24
-    mov r10, r25
-    lsl r10
-    sbc r10, r10               ; sign extension
-    mov r11, r10
-    rjmp DIV32_16
+    ld r21, -Y
+    ld r20, -Y
+    ld r9, -Y
+    ld r8, -Y
+    mov r16, r20
+    or r16, r21
+    brne DIV16_NONZERO
+    jmp DIV_ZERO_NEXT
+DIV16_NONZERO:
+    mov r18, r9                 ; dividend sign
+    mov r19, r9
+    eor r19, r21                ; quotient sign
+    ldi r16, 1
+    sbrs r9, 7
+    rjmp DIV16_NUM_POS
+    com r8
+    com r9
+    add r8, r16
+    adc r9, ZERO
+DIV16_NUM_POS:
+    sbrs r21, 7
+    rjmp DIV16_DEN_POS
+    com r20
+    com r21
+    add r20, r16
+    adc r21, ZERO
+DIV16_DEN_POS:
+    clr r12
+    clr r13
+    ldi r17, 16
+DIV16_BIT:
+    lsl r8
+    rol r9
+    rol r12
+    rol r13
+    cp r12, r20
+    cpc r13, r21
+    brlo DIV16_NO_SUB
+    sub r12, r20
+    sbc r13, r21
+    or r8, r16
+DIV16_NO_SUB:
+    dec r17
+    brne DIV16_BIT
+    sbrs r19, 7
+    rjmp DIV16_POS_QUOT
+    com r8
+    com r9
+    add r8, r16
+    adc r9, ZERO
+    rjmp DIV16_REM_SIGN
+DIV16_POS_QUOT:
+    sbrc r9, 7                  ; +32768 cannot fit a signed cell
+    rjmp DIV16_BAD
+DIV16_REM_SIGN:
+    sbrs r18, 7
+    rjmp DIV16_OK
+    com r12
+    com r13
+    add r12, r16
+    adc r13, ZERO
+DIV16_OK:
+    rjmp ARITH_RESULT
+DIV16_BAD:
+    jmp ARITH_OVERFLOW_NEXT
 
-; /MOD ( n1 n2 -- rem quot ) signed, truncate toward zero.
+; r26 mode: 1 quotient, 2 remainder, 3 both (remainder first).
+ARITH_RESULT:
+    sbrs r26, 1
+    rjmp ARITH_QUOT
+    st Y+, r12
+    st Y+, r13
+ARITH_QUOT:
+    sbrs r26, 0
+    rjmp ARITH_DONE
+    st Y+, r8
+    st Y+, r9
+ARITH_DONE:
+    jmp NEXT
+
 MakeDef "/MOD"
 XT_SLASH_MOD:
-    lds r16, stack_depth
-    cpi r16, 2
-    brsh ARITH_SKIP_1
-    jmp DIVMOD_UNDER
-ARITH_SKIP_1:
-    call DIV_TWO_CELLS
-    brcc ARITH_SKIP_2
-    jmp DIV_ARITH_ERROR
-ARITH_SKIP_2:
-    movw r24, r12
-    call PUSH_CELL
-    movw r24, r8
-    call PUSH_CELL
-    jmp NEXT
-DIVMOD_UNDER:
-    call WORD_UNDERFLOW
-    jmp NEXT
+    ldi r16, high(data_stack+4)
+    cpi YL, low(data_stack+4)
+    cpc YH, r16
+    brsh XT_SLASH_MOD_ARGS
+    jmp WORD_UNDERFLOW_NEXT
+XT_SLASH_MOD_ARGS:
+    ldi r26, 3
+    jmp DIV_TWO_CELLS
 
-; / ( n1 n2 -- quot )
 MakeDef "/"
 XT_SLASH:
-    lds r16, stack_depth
-    cpi r16, 2
-    brsh ARITH_SKIP_3
-    jmp DIVMOD_UNDER
-ARITH_SKIP_3:
-    call DIV_TWO_CELLS
-    brcc ARITH_SKIP_4
-    jmp DIV_ARITH_ERROR
-ARITH_SKIP_4:
-    movw r24, r8
-    call PUSH_CELL
-    jmp NEXT
+    ldi r16, high(data_stack+4)
+    cpi YL, low(data_stack+4)
+    cpc YH, r16
+    brsh XT_SLASH_ARGS
+    jmp WORD_UNDERFLOW_NEXT
+XT_SLASH_ARGS:
+    ldi r26, 1
+    jmp DIV_TWO_CELLS
 
-; MOD ( n1 n2 -- rem )
 MakeDef "MOD"
 XT_MOD:
-    lds r16, stack_depth
-    cpi r16, 2
-    brsh ARITH_SKIP_5
-    jmp DIVMOD_UNDER
-ARITH_SKIP_5:
-    call DIV_TWO_CELLS
-    brcc ARITH_SKIP_6
-    jmp DIV_ARITH_ERROR
-ARITH_SKIP_6:
-    movw r24, r12
-    call PUSH_CELL
-    jmp NEXT
+    ldi r16, high(data_stack+4)
+    cpi YL, low(data_stack+4)
+    cpc YH, r16
+    brsh XT_MOD_ARGS
+    jmp WORD_UNDERFLOW_NEXT
+XT_MOD_ARGS:
+    ldi r26, 2
+    jmp DIV_TWO_CELLS
 
-; M* ( n1 n2 -- d ) full signed 32-bit product, low cell then high cell.
 MakeDef "M*"
 XT_MSTAR:
-    lds r16, stack_depth
-    cpi r16, 2
-    brsh ARITH_SKIP_7
-    jmp DIVMOD_UNDER
-ARITH_SKIP_7:
-    call POP_CELL
-    movw r22, r24
-    call POP_CELL
-    call MUL16_FULL
-    movw r24, r8
-    call PUSH_CELL
-    movw r24, r10
-    call PUSH_CELL
-    jmp NEXT
+    ldi r16, high(data_stack+4)
+    cpi YL, low(data_stack+4)
+    cpc YH, r16
+    brsh XT_MSTAR_ARGS
+    jmp WORD_UNDERFLOW_NEXT
+XT_MSTAR_ARGS:
+    ldi r26, 0
+    ld r23, -Y
+    ld r22, -Y
+    ld r25, -Y
+    ld r24, -Y
+    jmp MUL16_FULL
 
 ; * ( n1 n2 -- n3 ) low 16 bits of product.
 MakeDef "*"
 XT_STAR:
-    lds r16, stack_depth
-    cpi r16, 2
+    ldi r16, high(data_stack+4)
+    cpi YL, low(data_stack+4)
+    cpc YH, r16
     brsh ARITH_SKIP_8
-    jmp DIVMOD_UNDER
+    jmp WORD_UNDERFLOW_NEXT
 ARITH_SKIP_8:
-    call POP_CELL
-    movw r22, r24
-    call POP_CELL
-    call MUL16_FULL
-    movw r24, r8
-    call PUSH_CELL
+    ld r23, -Y
+    ld r22, -Y
+    ld r25, -Y
+    ld r24, -Y
+    ; Low 16 bits are identical for signed and unsigned multiplication.
+    mul r24, r22
+    movw r8, r0
+    mul r25, r22
+    add r9, r0
+    mul r24, r23
+    add r9, r0
+    clr r1
+    st Y+, r8
+    st Y+, r9
     jmp NEXT
 
-; */ ( n1 n2 n3 -- quot ), full 32-bit intermediate.
 MakeDef "*/"
 XT_STAR_SLASH:
-    lds r16, stack_depth
-    cpi r16, 3
-    brsh ARITH_SKIP_9
-    jmp DIVMOD_UNDER
-ARITH_SKIP_9:
-    call POP_CELL
-    movw r6, r24
-    call POP_CELL
-    movw r22, r24
-    call POP_CELL
-    call MUL16_FULL
-    call DIV32_16
-    brcc ARITH_SKIP_10
-    jmp DIV_ARITH_ERROR
-ARITH_SKIP_10:
-    movw r24, r8
-    call PUSH_CELL
-    jmp NEXT
+    ldi r16, high(data_stack+6)
+    cpi YL, low(data_stack+6)
+    cpc YH, r16
+    brsh XT_STAR_SLASH_ARGS
+    jmp WORD_UNDERFLOW_NEXT
+XT_STAR_SLASH_ARGS:
+    ldi r26, 1
+    ld r21, -Y
+    ld r20, -Y
+    ld r23, -Y
+    ld r22, -Y
+    ld r25, -Y
+    ld r24, -Y
+    jmp MUL16_FULL
 
-; */MOD ( n1 n2 n3 -- rem quot ), full 32-bit intermediate.
 MakeDef "*/MOD"
 XT_STAR_SLASH_MOD:
-    lds r16, stack_depth
-    cpi r16, 3
-    brsh ARITH_SKIP_11
-    jmp DIVMOD_UNDER
-ARITH_SKIP_11:
-    call POP_CELL
-    movw r6, r24
-    call POP_CELL
-    movw r22, r24
-    call POP_CELL
-    call MUL16_FULL
-    call DIV32_16
-    brcc ARITH_SKIP_12
-    jmp DIV_ARITH_ERROR
-ARITH_SKIP_12:
-    movw r24, r12
-    call PUSH_CELL
-    movw r24, r8
-    call PUSH_CELL
-    jmp NEXT
-
-DIV_ARITH_ERROR:
-    ; Divide-by-zero or quotient overflow: report via existing error path.
-    ; Inputs have already been consumed; no result pushed.
-    call WORD_OVERFLOW
-    jmp NEXT
+    ldi r16, high(data_stack+6)
+    cpi YL, low(data_stack+6)
+    cpc YH, r16
+    brsh XT_STAR_SLASH_MOD_ARGS
+    jmp WORD_UNDERFLOW_NEXT
+XT_STAR_SLASH_MOD_ARGS:
+    ldi r26, 3
+    ld r21, -Y
+    ld r20, -Y
+    ld r23, -Y
+    ld r22, -Y
+    ld r25, -Y
+    ld r24, -Y
+    jmp MUL16_FULL
 
 MakeDef "R.S"
 XT_RDOTS:
-    call DUMP_RETURN_STACK
-    jmp NEXT
+    jmp DUMP_RETURN_STACK
 
-
- ; GPIO words (port 0..5, bit 0..7); reserved nRF24 pins rejected.
-; Each primitive explicitly dispatches NEXT. GPIO helpers return with RET.
-MakeDef "PIN-OUTPUT"
-XT_PIN_OUTPUT:
-    ldi r20, 1
-    call GPIO_WRITE
-    brcc PIN_OUTPUT_DONE
-    call GPIO_INVALID
-PIN_OUTPUT_DONE:
-    jmp NEXT
-
-MakeDef "PIN-INPUT"
-XT_PIN_INPUT:
-    ldi r20, 2
-    call GPIO_WRITE
-    brcc PIN_INPUT_DONE
-    call GPIO_INVALID
-PIN_INPUT_DONE:
-    jmp NEXT
-
-MakeDef "PIN-HIGH"
-XT_PIN_HIGH:
-    ldi r20, 5
-    call GPIO_WRITE
-    brcc PIN_HIGH_DONE
-    call GPIO_INVALID
-PIN_HIGH_DONE:
-    jmp NEXT
-
-MakeDef "PIN-LOW"
-XT_PIN_LOW:
-    ldi r20, 6
-    call GPIO_WRITE
-    brcc PIN_LOW_DONE
-    call GPIO_INVALID
-PIN_LOW_DONE:
-    jmp NEXT
-
-MakeDef "PIN-TOGGLE"
-XT_PIN_TOGGLE:
-    ldi r20, 7
-    call GPIO_WRITE
-    brcc PIN_TOGGLE_DONE
-    call GPIO_INVALID
-PIN_TOGGLE_DONE:
-    jmp NEXT
-
-MakeDef "PIN@"
-XT_PIN_READ:
-    call GPIO_GET_PIN
-    brcc PIN_READ_VALID
-    call GPIO_INVALID
-    jmp NEXT
-PIN_READ_VALID:
-.if TARGET_MCU == 328
-    ; X already points to PINx on ATmega328P.
-.else
-    adiw XL, 8                 ; IN on ATmega4809
-.endif
-    ld r19, X
-    and r19, r18
-    breq PIN_READ_ZERO
-    ldi r24, 0xFF
-    ldi r25, 0xFF
-    rjmp PIN_READ_PUSH
-PIN_READ_ZERO:
-    clr r24
-    clr r25
-PIN_READ_PUSH:
-    call PUSH_CELL
-    jmp NEXT
-
-MakeDef "PIN-OUTPUT?"
-XT_PIN_DIRECTION:
-    call GPIO_GET_PIN
-    brcc PIN_DIRECTION_VALID
-    call GPIO_INVALID
-    jmp NEXT
-PIN_DIRECTION_VALID:
-.if TARGET_MCU == 328
-    adiw XL, 1                 ; DDRx = PINx + 1
-.endif
-    ld r19, X                  ; DIR / DDR
-    and r19, r18
-    breq PIN_DIRECTION_ZERO
-    ldi r24, 0xFF
-    ldi r25, 0xFF
-    rjmp PIN_DIRECTION_PUSH
-PIN_DIRECTION_ZERO:
-    clr r24
-    clr r25
-PIN_DIRECTION_PUSH:
-    call PUSH_CELL
-    jmp NEXT
 
 ; v0.7f: SEE RAM and generic Flash colon threads, including inline operands.
 ; SEE name -- show RAM colon threads and generic Flash colon threads.
@@ -1147,16 +1155,25 @@ PIN_DIRECTION_PUSH:
 ; SEE is intended for interpret mode: SEE NAME.
 .if ENABLE_SEE
 SEE_NEXT_NAME:
-    call TOKEN_NEXT
+    ldi r22, low(SEE_TOKEN_RETURN)
+    ldi r23, high(SEE_TOKEN_RETURN)
+    jmp TOKEN_NEXT_CONT
+SEE_TOKEN_RETURN:
     brcc SEE_TOKEN_OK
     jmp SEE_MISSING
 SEE_TOKEN_OK:
-    call FIND_RAM_WORD
+    ldi r20, low(SEE_RAM_LOOKUP_DONE)
+    ldi r21, high(SEE_RAM_LOOKUP_DONE)
+    jmp FIND_RAM_WORD
+SEE_RAM_LOOKUP_DONE:
     brcs SEE_WORD_OK_SKIP
     jmp SEE_WORD_OK
 SEE_WORD_OK_SKIP:
     ; The normal interpreter searches Flash after RAM. SEE must too.
-    call FIND_FLASH_WORD
+    ldi r20, low(SEE_FLASH_LOOKUP_DONE)
+    ldi r21, high(SEE_FLASH_LOOKUP_DONE)
+    jmp FIND_FLASH_WORD
+SEE_FLASH_LOOKUP_DONE:
     brcc SEE_FLASH_WORD_OK
     jmp SEE_MISSING
 SEE_FLASH_WORD_OK:
@@ -1183,8 +1200,11 @@ SEE_FLASH_WORD_OK:
     breq SEE_FLASH_COLON
 SEE_FLASH_PRIMITIVE:
     movw r24, r8
-    call SEE_PRINT_XT
-    jmp SEE_FINISH
+    ldi r16, low(SEE_FINISH)
+    mov r0, r16
+    ldi r16, high(SEE_FINISH)
+    mov r1, r16
+    jmp SEE_PRINT_XT
 SEE_FLASH_COLON:
     ; XT is a Flash WORD address. JMP DOCOL occupies two words;
     ; convert XT+2 to a Flash BYTE pointer for LPM.
@@ -1206,87 +1226,121 @@ SEE_FLASH_CELL_READ:
     lpm r24, Z+
     lpm r25, Z+
     movw r12, ZL
-    movw r6, r24
-    call SEE_PRINT_XT
+    ldi r16, low(SEE_FLASH_TOKEN_RETURN)
+    mov r0, r16
+    ldi r16, high(SEE_FLASH_TOKEN_RETURN)
+    mov r1, r16
+    jmp SEE_PRINT_XT
+SEE_FLASH_TOKEN_RETURN:
+    movw ZL, r12
+    sbiw ZL, 2
+    lpm r20, Z+
+    lpm r21, Z
+    ; EXIT has no inline operand. Test before output clobbers r21:r20.
+    ldi r18, low(XT_EXIT)
+    ldi r19, high(XT_EXIT)
+    cp r20, r18
+    cpc r21, r19
+    brne SEE_F_NOT_EXIT
+    jmp SEE_FINISH
+SEE_F_NOT_EXIT:
     ; Flash inline operands. r12:r13 is the next Flash BYTE address.
     ; r10 is a 32-token safety budget (not a byte count).
     ldi r18, low(LIT_RUNTIME)
     ldi r19, high(LIT_RUNTIME)
-    cp r6, r18
-    cpc r7, r19
+    cp r20, r18
+    cpc r21, r19
     brne SEE_F_CHECK_STRING1
     jmp SEE_F_LITERAL
 SEE_F_CHECK_STRING1:
     ldi r18, low(XT_DOT_QUOTE)
     ldi r19, high(XT_DOT_QUOTE)
-    cp r6, r18
-    cpc r7, r19
+    cp r20, r18
+    cpc r21, r19
     brne SEE_F_CHECK_STRING2
     jmp SEE_F_STRING
 SEE_F_CHECK_STRING2:
     ldi r18, low(XT_S_QUOTE)
     ldi r19, high(XT_S_QUOTE)
-    cp r6, r18
-    cpc r7, r19
+    cp r20, r18
+    cpc r21, r19
     brne SEE_F_CHECK_BRANCH1
     jmp SEE_F_STRING
 SEE_F_CHECK_BRANCH1:
     ldi r18, low(XT_BRANCH)
     ldi r19, high(XT_BRANCH)
-    cp r6, r18
-    cpc r7, r19
+    cp r20, r18
+    cpc r21, r19
     brne SEE_F_CHECK_BRANCH2
     jmp SEE_F_BRANCH
 SEE_F_CHECK_BRANCH2:
     ldi r18, low(XT_0BRANCH)
     ldi r19, high(XT_0BRANCH)
-    cp r6, r18
-    cpc r7, r19
+    cp r20, r18
+    cpc r21, r19
     brne SEE_F_CHECK_BRANCH3
     jmp SEE_F_BRANCH
 SEE_F_CHECK_BRANCH3:
     ldi r18, low(XT_QDO_RUNTIME)
     ldi r19, high(XT_QDO_RUNTIME)
-    cp r6, r18
-    cpc r7, r19
+    cp r20, r18
+    cpc r21, r19
     brne SEE_F_CHECK_BRANCH4
     jmp SEE_F_BRANCH
 SEE_F_CHECK_BRANCH4:
     ldi r18, low(XT_LOOP_RUNTIME)
     ldi r19, high(XT_LOOP_RUNTIME)
-    cp r6, r18
-    cpc r7, r19
+    cp r20, r18
+    cpc r21, r19
     brne SEE_F_CHECK_BRANCH5
     jmp SEE_F_BRANCH
 SEE_F_CHECK_BRANCH5:
     ldi r18, low(XT_PLUS_LOOP_RUNTIME)
     ldi r19, high(XT_PLUS_LOOP_RUNTIME)
-    cp r6, r18
-    cpc r7, r19
-    brne SEE_FLASH_CHECK_EXIT
+    cp r20, r18
+    cpc r21, r19
+    breq SEE_RANGE_17
+    jmp SEE_FLASH_MORE
+SEE_RANGE_17:
     jmp SEE_F_BRANCH
 
 SEE_F_LITERAL:
     ldi char, ' '
-    call SEND_CHAR
+    ldi ZL, low(SEE_SEND_RETURN_1)
+    ldi ZH, high(SEE_SEND_RETURN_1)
+    jmp RADIO_CHAR_CONT
+SEE_SEND_RETURN_1:
     movw ZL, r12
     lpm r24, Z+
     lpm r25, Z+
     movw r12, ZL
-    call PRINT_U16
-    jmp SEE_FLASH_CHECK_EXIT
+    ldi r16, low(SEE_NUM_RETURN_1)
+    mov r0, r16
+    ldi r16, high(SEE_NUM_RETURN_1)
+    mov r1, r16
+    jmp SEE_NUM_UNSIGNED
+SEE_NUM_RETURN_1:
+    jmp SEE_FLASH_MORE
 
 SEE_F_BRANCH:
     ; Print the inline operand as stored, unsigned. Flash branches
     ; have no compiler support yet, so do not assume target units.
     ldi char, ' '
-    call SEND_CHAR
+    ldi ZL, low(SEE_SEND_RETURN_2)
+    ldi ZH, high(SEE_SEND_RETURN_2)
+    jmp RADIO_CHAR_CONT
+SEE_SEND_RETURN_2:
     movw ZL, r12
     lpm r24, Z+
     lpm r25, Z+
     movw r12, ZL
-    call PRINT_U16
-    jmp SEE_FLASH_CHECK_EXIT
+    ldi r16, low(SEE_NUM_RETURN_2)
+    mov r0, r16
+    ldi r16, high(SEE_NUM_RETURN_2)
+    mov r1, r16
+    jmp SEE_NUM_UNSIGNED
+SEE_NUM_RETURN_2:
+    jmp SEE_FLASH_MORE
 
 SEE_F_STRING:
     ; Count cell, then ceil(count/2) packed Flash bytes.
@@ -1305,35 +1359,38 @@ SEE_F_STR_CHECK_LEN:
     jmp SEE_FINISH
 SEE_F_STR_START:
     ldi char, ' '
-    call SEND_CHAR
+    ldi ZL, low(SEE_SEND_RETURN_3)
+    ldi ZH, high(SEE_SEND_RETURN_3)
+    jmp RADIO_CHAR_CONT
+SEE_SEND_RETURN_3:
 SEE_F_STR_CHAR:
     tst r8
     breq SEE_F_STR_END
     movw ZL, r12
     lpm char, Z+
     movw r12, ZL
-    push r8
-    call SEND_CHAR
-    pop r8
+    ldi ZL, low(SEE_SEND_RETURN_4)
+    ldi ZH, high(SEE_SEND_RETURN_4)
+    jmp RADIO_CHAR_CONT
+SEE_SEND_RETURN_4:
     dec r8
     jmp SEE_F_STR_CHAR
 SEE_F_STR_END:
     sbrc r12, 0
     inc r12
     ldi char, '"'
-    call SEND_CHAR
-    jmp SEE_FLASH_CHECK_EXIT
+    ldi ZL, low(SEE_SEND_RETURN_5)
+    ldi ZH, high(SEE_SEND_RETURN_5)
+    jmp RADIO_CHAR_CONT
+SEE_SEND_RETURN_5:
+    jmp SEE_FLASH_MORE
 
-SEE_FLASH_CHECK_EXIT:
-    ldi r18, low(XT_EXIT)
-    ldi r19, high(XT_EXIT)
-    cp r6, r18
-    cpc r7, r19
-    brne SEE_FLASH_MORE
-    jmp SEE_FINISH
 SEE_FLASH_MORE:
     ldi char, ' '
-    call SEND_CHAR
+    ldi ZL, low(SEE_SEND_RETURN_6)
+    ldi ZH, high(SEE_SEND_RETURN_6)
+    jmp RADIO_CHAR_CONT
+SEE_SEND_RETURN_6:
     jmp SEE_FLASH_CELL_LOOP
 SEE_WORD_OK:
     ; r25:r24 is the trampoline XT (SRAM address, word-mapped).
@@ -1368,7 +1425,7 @@ SEE_HEADER_PRESENT:
     movw r12, r14
     rjmp SEE_FIND_HEADER
 SEE_FOUND:
-    ; XT points to marker. Thread starts two bytes after marker.
+    ; XT points to code field. Thread starts two bytes after code field.
     movw r12, r8
     ldi r16, 2
     add r12, r16
@@ -1384,14 +1441,22 @@ SEE_CELL_BODY:
     ld r24, X+
     ld r25, X+
     movw r12, XL
-    movw r6, r24               ; retain XT for inline operand decoding
-    call SEE_PRINT_XT
+    ldi r16, low(SEE_RAM_TOKEN_RETURN)
+    mov r0, r16
+    ldi r16, high(SEE_RAM_TOKEN_RETURN)
+    mov r1, r16
+    jmp SEE_PRINT_XT
+SEE_RAM_TOKEN_RETURN:
+    movw ZL, r12
+    sbiw ZL, 2
+    ld r20, Z+
+    ld r21, Z
 
     ; LIT consumes exactly one following 16-bit data cell.
     ldi r18, low(LIT_RUNTIME)
     ldi r19, high(LIT_RUNTIME)
-    cp r6, r18
-    cpc r7, r19
+    cp r20, r18
+    cpc r21, r19
     brne SEE_COMPARE_NEXT_1
     jmp SEE_INLINE_LITERAL
 SEE_COMPARE_NEXT_1:
@@ -1399,15 +1464,15 @@ SEE_COMPARE_NEXT_1:
     ; Both string runtime primitives consume a count cell and packed bytes.
     ldi r18, low(XT_DOT_QUOTE)
     ldi r19, high(XT_DOT_QUOTE)
-    cp r6, r18
-    cpc r7, r19
+    cp r20, r18
+    cpc r21, r19
     brne SEE_COMPARE_NEXT_2
     jmp SEE_INLINE_STRING
 SEE_COMPARE_NEXT_2:
     ldi r18, low(XT_S_QUOTE)
     ldi r19, high(XT_S_QUOTE)
-    cp r6, r18
-    cpc r7, r19
+    cp r20, r18
+    cpc r21, r19
     brne SEE_COMPARE_NEXT_3
     jmp SEE_INLINE_STRING
 SEE_COMPARE_NEXT_3:
@@ -1416,42 +1481,45 @@ SEE_COMPARE_NEXT_3:
     ; Compare against the actual compiled XT stubs, not their JMP targets.
     ldi r18, low(XT_BRANCH)
     ldi r19, high(XT_BRANCH)
-    cp r6, r18
-    cpc r7, r19
+    cp r20, r18
+    cpc r21, r19
     brne SEE_COMPARE_NEXT_4
     jmp SEE_INLINE_BRANCH
 SEE_COMPARE_NEXT_4:
     ldi r18, low(XT_0BRANCH)
     ldi r19, high(XT_0BRANCH)
-    cp r6, r18
-    cpc r7, r19
+    cp r20, r18
+    cpc r21, r19
     brne SEE_COMPARE_NEXT_5
     jmp SEE_INLINE_BRANCH
 SEE_COMPARE_NEXT_5:
     ldi r18, low(XT_LOOP_RUNTIME)
     ldi r19, high(XT_LOOP_RUNTIME)
-    cp r6, r18
-    cpc r7, r19
+    cp r20, r18
+    cpc r21, r19
     brne SEE_COMPARE_NEXT_6
     jmp SEE_INLINE_BRANCH
 SEE_COMPARE_NEXT_6:
     ldi r18, low(XT_PLUS_LOOP_RUNTIME)
     ldi r19, high(XT_PLUS_LOOP_RUNTIME)
-    cp r6, r18
-    cpc r7, r19
+    cp r20, r18
+    cpc r21, r19
     brne SEE_COMPARE_NEXT_7
     jmp SEE_INLINE_BRANCH
 SEE_COMPARE_NEXT_7:
     ldi r18, low(XT_QDO_RUNTIME)
     ldi r19, high(XT_QDO_RUNTIME)
-    cp r6, r18
-    cpc r7, r19
+    cp r20, r18
+    cpc r21, r19
     brne SEE_COMPARE_NEXT_8
     jmp SEE_INLINE_BRANCH
 SEE_COMPARE_NEXT_8:
 SEE_CELL_SPACE:
     ldi char, ' '
-    call SEND_CHAR
+    ldi ZL, low(SEE_SEND_RETURN_7)
+    ldi ZH, high(SEE_SEND_RETURN_7)
+    jmp RADIO_CHAR_CONT
+SEE_SEND_RETURN_7:
     jmp SEE_CELL_LOOP
 
 SEE_INLINE_LITERAL:
@@ -1465,12 +1533,20 @@ SEE_INLINE_LITERAL:
     jmp SEE_CELL_SPACE        ; truncated body
 SEE_LIT_HAS_CELL:
     ldi char, ' '
-    call SEND_CHAR
+    ldi ZL, low(SEE_SEND_RETURN_8)
+    ldi ZH, high(SEE_SEND_RETURN_8)
+    jmp RADIO_CHAR_CONT
+SEE_SEND_RETURN_8:
     movw XL, r12
     ld r24, X+
     ld r25, X+
     movw r12, XL
-    call PRINT_U16
+    ldi r16, low(SEE_NUM_RETURN_3)
+    mov r0, r16
+    ldi r16, high(SEE_NUM_RETURN_3)
+    mov r1, r16
+    jmp SEE_NUM_UNSIGNED
+SEE_NUM_RETURN_3:
     jmp SEE_CELL_SPACE
 
 ; Branch operands are absolute SRAM byte addresses. Display signed
@@ -1486,7 +1562,10 @@ SEE_INLINE_BRANCH:
     jmp SEE_CELL_SPACE
 SEE_BRANCH_HAS_CELL:
     ldi char, ' '
-    call SEND_CHAR
+    ldi ZL, low(SEE_SEND_RETURN_9)
+    ldi ZH, high(SEE_SEND_RETURN_9)
+    jmp RADIO_CHAR_CONT
+SEE_SEND_RETURN_9:
     movw XL, r12
     ld r24, X+
     ld r25, X+
@@ -1497,7 +1576,12 @@ SEE_BRANCH_HAS_CELL:
     sub r24, r12
     sbc r25, r13
     movw r12, XL
-    call PRINT_SIGNED
+    ldi r16, low(SEE_NUM_RETURN_4)
+    mov r0, r16
+    ldi r16, high(SEE_NUM_RETURN_4)
+    mov r1, r16
+    jmp SEE_NUM_SIGNED
+SEE_NUM_RETURN_4:
     jmp SEE_CELL_SPACE
 
 SEE_INLINE_STRING:
@@ -1539,7 +1623,10 @@ SEE_STRING_LEN_OK:
     jmp SEE_CELL_SPACE
 SEE_STRING_BOUNDS_OK:
     ldi char, ' '
-    call SEND_CHAR
+    ldi ZL, low(SEE_SEND_RETURN_10)
+    ldi ZH, high(SEE_SEND_RETURN_10)
+    jmp RADIO_CHAR_CONT
+SEE_SEND_RETURN_10:
     ; Print characters directly. The runtime name already includes the
     ; opening quote, so only the closing quote is emitted here.
 SEE_STRING_CHAR:
@@ -1548,11 +1635,10 @@ SEE_STRING_CHAR:
     movw XL, r12
     ld char, X+
     movw r12, XL
-    push r8
-    push r9
-    call SEND_CHAR
-    pop r9
-    pop r8
+    ldi ZL, low(SEE_SEND_RETURN_11)
+    ldi ZH, high(SEE_SEND_RETURN_11)
+    jmp RADIO_CHAR_CONT
+SEE_SEND_RETURN_11:
     dec r8
     jmp SEE_STRING_CHAR
 SEE_STRING_END:
@@ -1560,28 +1646,26 @@ SEE_STRING_END:
     sbrc r12, 0
     inc r12
     ldi char, '"'
-    call SEND_CHAR
+    ldi ZL, low(SEE_SEND_RETURN_12)
+    ldi ZH, high(SEE_SEND_RETURN_12)
+    jmp RADIO_CHAR_CONT
+SEE_SEND_RETURN_12:
     jmp SEE_CELL_SPACE
 SEE_FINISH:
-    ldi char, 13
-    call SEND_CHAR
-    ldi char, 10
-    call SEND_CHAR
-    ret
+    jmp OUT_CR
 SEE_MISSING:
     ldi char, '?'
-    call SEND_CHAR
-    ldi char, 13
-    call SEND_CHAR
-    ldi char, 10
-    call SEND_CHAR
-    ret
+    ldi ZL, low(SEE_SEND_RETURN_13)
+    ldi ZH, high(SEE_SEND_RETURN_13)
+    jmp RADIO_CHAR_CONT
+SEE_SEND_RETURN_13:
+    jmp OUT_CR
 
 ; SEE_PRINT_XT: resolve r25:r24 against linked RAM and Flash headers.
 ; Preserves SEE's current thread pointer (r13:r12) and end (r11:r10).
 ; Unmatched cells are printed as unsigned decimal, as in v0.6f.
 SEE_PRINT_XT:
-    movw r6, r24                ; desired XT
+    movw r20, r24                ; desired XT
     lds r8, ram_latest
     lds r9, ram_latest+1
 SEE_XT_RAM_NEXT:
@@ -1599,8 +1683,8 @@ SEE_XT_RAM_NEXT:
     adiw XL, 1
     ld r24, X+
     ld r25, X
-    cp r24, r6
-    cpc r25, r7
+    cp r24, r20
+    cpc r25, r21
     breq SEE_XT_RAM_MATCH
     movw r8, r14
     rjmp SEE_XT_RAM_NEXT
@@ -1614,13 +1698,10 @@ SEE_XT_RAM_PRINT:
     jmp SEE_XT_DONE
 SEE_XT_RAM_CHAR:
     ld char, X+
-    push XL
-    push XH
-    push r17
-    call SEND_CHAR
-    pop r17
-    pop XH
-    pop XL
+    ldi ZL, low(SEE_SEND_RETURN_14)
+    ldi ZH, high(SEE_SEND_RETURN_14)
+    jmp RADIO_CHAR_CONT
+SEE_SEND_RETURN_14:
     dec r17
     rjmp SEE_XT_RAM_PRINT
 
@@ -1646,8 +1727,8 @@ SEE_XT_FLASH_NEXT:
     adiw ZL, 1
     lsr ZH                      ; code byte address -> word XT
     ror ZL
-    cp ZL, r6
-    cpc ZH, r7
+    cp ZL, r20
+    cpc ZH, r21
     breq SEE_XT_FLASH_MATCH
     movw r8, r14
     rjmp SEE_XT_FLASH_NEXT
@@ -1657,41 +1738,41 @@ SEE_XT_FLASH_MATCH:
     rol ZH
     adiw ZL, 2                 ; name length field
     lpm r17, Z+
+    movw XL, ZL
 SEE_XT_FLASH_PRINT:
     tst r17
     brne SEE_XT_DONE_SKIP
 	jmp SEE_XT_DONE
 SEE_XT_DONE_SKIP:
+    movw ZL, XL
     lpm char, Z+
-    push ZL
-    push ZH
-    push r17
-    call SEND_CHAR
-    pop r17
-    pop ZH
-    pop ZL
+    movw XL, ZL
+    ldi ZL, low(SEE_SEND_RETURN_15)
+    ldi ZH, high(SEE_SEND_RETURN_15)
+    jmp RADIO_CHAR_CONT
+SEE_SEND_RETURN_15:
     dec r17
     rjmp SEE_XT_FLASH_PRINT
 SEE_XT_UNKNOWN:
     ; No linked dictionary entry: inspect optional name metadata immediately
     ; preceding the existing Flash runtime XT (no extra dispatch/jump).
     ; Avoid interpreting inline numbers or RAM trampoline XTs as Flash text.
-    ; Reject a zero XT and the reserved 0x3000..0x37FF trampoline.
-    ; Ordinary Flash routines (including LIT_RUNTIME) can be below 0x3800.
-    mov r18, r6
-    or r18, r7
+    ; Reject a zero XT and the reserved trampoline range.
+    mov r18, r20
+    or r18, r21
     brne SEE_XT_CHECK_TRAMPOLINE
     jmp SEE_XT_NUMBER
 SEE_XT_CHECK_TRAMPOLINE:
-    mov r18, r7
-    andi r18, 0xF8
-    cpi r18, 0x30
-    brne SEE_XT_METADATA
+    mov r18, r21
+    cpi r18, high(RAM_DICT_BASE)
+    brlo SEE_XT_METADATA
+    cpi r18, high(RAM_DICT_END)
+    brsh SEE_XT_METADATA
     jmp SEE_XT_NUMBER
 SEE_XT_METADATA:
 
-    ; r7:r6 is a Flash WORD address. Convert to byte address and step back.
-    movw ZL, r6
+    ; r21:r20 is a Flash WORD address. Convert to byte address and step back.
+    movw ZL, r20
     lsl ZL
     rol ZH
     sbiw ZL, 1
@@ -1729,33 +1810,88 @@ SEE_XT_META_VALIDATE:
     dec r19
     brne SEE_XT_META_VALIDATE
 
-    movw ZL, r8
+    movw XL, r8
 SEE_XT_META_PRINT:
+    movw ZL, XL
     lpm char, Z+
-    push ZL
-    push ZH
-    push r17
-    call SEND_CHAR
-    pop r17
-    pop ZH
-    pop ZL
+    movw XL, ZL
+    ldi ZL, low(SEE_SEND_RETURN_16)
+    ldi ZH, high(SEE_SEND_RETURN_16)
+    jmp RADIO_CHAR_CONT
+SEE_SEND_RETURN_16:
     dec r17
     brne SEE_XT_META_PRINT
     rjmp SEE_XT_DONE
 SEE_XT_NUMBER:
-    movw r24, r6
-    call PRINT_U16
+    movw r24, r20
+    jmp SEE_NUM_UNSIGNED
 SEE_XT_DONE:
-    ret
+    movw ZL, r0
+    ijmp
+
+; Numeric output preserves r10:r13 (thread bounds and pointer).
+; r1:r0 is the final continuation; r15:r14 is the remainder.
+SEE_NUM_SIGNED:
+    sbrs r25, 7
+    rjmp SEE_NUM_UNSIGNED
+    com r24
+    com r25
+    adiw r24, 1
+    movw r14, r24
+    ldi char, '-'
+    ldi ZL, low(SEE_NUM_MAGNITUDE)
+    ldi ZH, high(SEE_NUM_MAGNITUDE)
+    jmp RADIO_CHAR_CONT
+SEE_NUM_MAGNITUDE:
+    movw r24, r14
+SEE_NUM_UNSIGNED:
+    movw r14, r24
+    ldi XL, low(DEC_POWERS*2)
+    ldi XH, high(DEC_POWERS*2)
+    ldi r17, 5
+    clr r9
+SEE_NUM_DIGIT:
+    movw ZL, XL
+    lpm r20, Z+
+    lpm r21, Z+
+    movw XL, ZL
+    clr r8
+SEE_NUM_SUB:
+    cp r14, r20
+    cpc r15, r21
+    brlo SEE_NUM_DIGIT_READY
+    sub r14, r20
+    sbc r15, r21
+    inc r8
+    rjmp SEE_NUM_SUB
+SEE_NUM_DIGIT_READY:
+    tst r8
+    brne SEE_NUM_PRINT_DIGIT
+    tst r9
+    brne SEE_NUM_PRINT_DIGIT
+    cpi r17, 1
+    brne SEE_NUM_SKIP_DIGIT
+SEE_NUM_PRINT_DIGIT:
+    ldi r16, 1
+    mov r9, r16
+    mov char, r8
+    subi char, -48
+    ldi ZL, low(SEE_NUM_SKIP_DIGIT)
+    ldi ZH, high(SEE_NUM_SKIP_DIGIT)
+    jmp RADIO_CHAR_CONT
+SEE_NUM_SKIP_DIGIT:
+    dec r17
+    brne SEE_NUM_DIGIT
+    movw ZL, r0
+    ijmp
 
 MakeDef "SEE"
 XT_SEE:
-    call SEE_NEXT_NAME
-    jmp NEXT
+    jmp SEE_NEXT_NAME
 
 .endif ; ENABLE_SEE
 
-; UNUSED ( -- u ): bytes remaining in the 0x3000..0x37FF RAM dictionary.
+; UNUSED ( -- u ): bytes remaining in the configured RAM dictionary.
 MakeDef "UNUSED"
 XT_UNUSED:
     ldi r24, low(RAM_DICT_END)
@@ -1764,48 +1900,51 @@ XT_UNUSED:
     lds r19, ram_thread_here+1
     sub r24, r18
     sbc r25, r19
-    call PUSH_CELL
+    cpi YH, high(data_stack+256)
+    brsh UNUSED_DONE
+    st Y+, r24
+    st Y+, r25
+UNUSED_DONE:
     jmp NEXT
 
 MakeDef "WORDS"
 XT_WORDS:
-    call LIST_DICTIONARY_WORDS
-    jmp NEXT
+    jmp LIST_DICTIONARY_WORDS
 
 MakeDef "MS"
 XT_MS:
-    call GPIO_MS
-    brcc MS_DONE
-    call WORD_UNDERFLOW
-MS_DONE:
-    jmp NEXT
+    jmp GPIO_MS
 
 ; EMIT ( char -- ) : transmit low 8 bits of the character via nRF24.
 MakeDef "EMIT"
 XT_EMIT:
-    call POP_CELL
-    brcs EMIT_UNDERFLOW
-    mov char, r24
-    call SEND_CHAR
-    jmp NEXT
-EMIT_UNDERFLOW:
-    call WORD_UNDERFLOW
-    jmp NEXT
+    ldi r16, high(data_stack)
+    cpi YL, low(data_stack)
+    cpc YH, r16
+    brne EMIT_HAS_ARG
+    jmp WORD_UNDERFLOW_NEXT
+EMIT_HAS_ARG:
+    ld r25, -Y
+    ld char, -Y
+    ldi ZL, low(NEXT)
+    ldi ZH, high(NEXT)
+    jmp RADIO_CHAR_CONT
 
- ; TYPE ( c-addr u -- ) sends u bytes from SRAM.
+; TYPE retains the previous sequential-pop underflow behaviour.
 MakeDef "TYPE"
 XT_TYPE:
-    call POP_CELL
-    brcs TYPE_UNDERFLOW
-    movw r14, r24
-    call POP_CELL
-    brcs TYPE_UNDERFLOW
-    movw XL, r24
-    call SEND_RAM_BYTES
-    jmp NEXT
+    ldi r16, high(data_stack)
+    cpi YL, low(data_stack)
+    cpc YH, r16
+    breq TYPE_UNDERFLOW
+    ld r15, -Y
+    ld r14, -Y
+    cpi YL, low(data_stack)
+    cpc YH, r16
+    breq TYPE_UNDERFLOW
+    ld XH, -Y
+    ld XL, -Y
+    jmp OUT_RAM_BYTES
 TYPE_UNDERFLOW:
-    call WORD_UNDERFLOW
-    jmp NEXT
+    jmp WORD_UNDERFLOW_NEXT
 
-
-; v0.8q: includes 06_flash_colon_definitions.inc immediately after.

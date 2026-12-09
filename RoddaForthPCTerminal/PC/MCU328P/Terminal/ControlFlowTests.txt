@@ -1,0 +1,130 @@
+# Conditional branches, loop indices, positive +LOOP, ?DO, BEGIN forms and early EXIT.
+# Reset target before running.
+#TIMEOUT 120000
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok
+
+> : CF1 IF 11 ELSE 22 THEN ;
+< ok
+
+> 0 CF1 .
+< 22 ok
+
+> 1 CF1 .
+< 11 ok
+
+> -1 CF1 .
+< 11 ok
+
+> : CF2 IF 7 THEN 9 ;
+< ok
+
+> 0 CF2 .
+< 9 ok
+
+> 1 CF2 . .
+< 9 7 ok
+
+> : CF3 IF IF 1 ELSE 2 THEN ELSE DROP 3 THEN ;
+< ok
+
+> 1 1 CF3 .
+< 1 ok
+
+> 0 1 CF3 .
+< 2 ok
+
+> 1 0 CF3 .
+< 3 ok
+
+> : CF4 0 10 0 DO I + LOOP ;
+< ok
+
+> CF4 .
+< 45 ok
+
+> : CF5 0 3 0 DO 4 0 DO I J + + LOOP LOOP ;
+< ok
+
+> CF5 .
+< 30 ok
+
+> : CF6 0 10 0 DO I + 2 +LOOP ;
+< ok
+
+> CF6 .
+< 20 ok
+
+> : CF7 99 5 5 ?DO 1 + LOOP ;
+< ok
+
+> CF7 .
+< 99 ok
+
+> : CF8 0 5 0 ?DO I + LOOP ;
+< ok
+
+> CF8 .
+< 10 ok
+
+> : CF9 BEGIN 1 - DUP 0= UNTIL ;
+< ok
+
+> 5 CF9 .
+< 0 ok
+
+> : CF10 BEGIN DUP WHILE 1 - REPEAT ;
+< ok
+
+> 5 CF10 .
+< 0 ok
+
+> 0 CF10 .
+< 0 ok
+
+> : CF11 BEGIN DUP 0= IF EXIT THEN 1 - AGAIN ;
+< ok
+
+> 5 CF11 .
+< 0 ok
+
+> : CF12 10 0 DO I 3 = IF I UNLOOP EXIT THEN LOOP -1 ;
+< ok
+
+> CF12 .
+< 3 ok
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok
+
+> I
+< return stack underflow
+< ok
+
+> J
+< return stack underflow
+< ok
+
+> UNLOOP
+< return stack underflow
+< ok
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok
+

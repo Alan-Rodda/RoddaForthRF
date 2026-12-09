@@ -1,25 +1,24 @@
-.org FLASH_STARTUP_ORG
+.org 0x0800
 RESET:
-.if TARGET_MCU == 328
-    ; ATmega328P reset starts with interrupts disabled; keep that explicit.
-    cli
-    clr r1                    ; GCC/AVR convention: dedicated zero register
-.endif
+    clr ZERO
     ldi temp, high(RAMEND)
-.if TARGET_MCU == 4809
-    out CPU_SPH, temp
-    ldi temp, low(RAMEND)
-    out CPU_SPL, temp
-.else
     out SPH, temp
     ldi temp, low(RAMEND)
     out SPL, temp
-.endif
     clr temp
+    clr INLINE_OFFSET
+    sts autostart_active, temp
+    sts radio_ready, temp
+    sts servo_ready, temp
+    sts servo_us, temp
+    sts servo_us+1, temp
+    sts oled_ready, temp
+    sts oled_error, temp
+    sts oled_address, temp
+    sts tx_output_len, temp
+    sts tx_echo_len, temp
     sts rx_head, temp
     sts rx_tail, temp
-    sts tx_head, temp
-    sts tx_tail, temp
     sts rx_overflow, temp
     sts rx_seq_valid, temp
     sts rx_last_seq, temp
@@ -27,10 +26,8 @@ RESET:
     sts rx_pending_type, temp
     sts rx_pending_len, temp
     sts rx_payload_width, temp
-    sts tx_overflow, temp
     sts tib_len, temp
     sts parse_pos, temp
-    sts stack_depth, temp
     sts compile_loop_depth, temp
     ldi r28, low(data_stack)
     ldi r29, high(data_stack)
@@ -41,8 +38,34 @@ RESET:
     clr temp
     mov r2, temp
     mov r3, temp
-    call INIT_RAM_DICTIONARY
-    call RADIO_HW_INIT
+    jmp INIT_RAM_DICTIONARY
+RESET_DICTIONARY_READY:
+    jmp AUTOSTART_CHECK
+RESET_RF_START:
+    call RADIO_INIT_ONCE
+    call RADIO_OUTPUT_FLUSH
+    jmp MAIN
+
+; Callable hardware driver; leaves Forth IP and both Forth stacks intact.
+RADIO_INIT_ONCE:
+    lds temp, radio_ready
+    tst temp
+    breq RADIO_INIT_HARDWARE
+    ret
+RADIO_INIT_HARDWARE:
+    cbi PORTD, 7
+    sbi DDRD, 7
+    sbi PORTB, 0
+    sbi PORTB, 2              ; hardware SS stays high in master mode
+    sbi DDRB, 0
+    sbi DDRB, 2
+    sbi DDRB, 3
+    cbi DDRB, 4
+    sbi DDRB, 5
+    ldi temp, 0x51            ; SPE, MSTR, fCPU/16 = 1 MHz
+    out SPCR, temp
+    clr temp
+    out SPSR, temp
     ldi ticks, 20
     call DELAY_MS
     ldi regnum, 0x00
@@ -107,15 +130,25 @@ RESET:
     call DELAY_MS
     call CE_HIGH
 
-    ; Send greeting in a single PTX session, 1 ms per byte.
+    ; Send greeting through the buffered output path.
     ldi ZH, high(MESSAGE*2)
     ldi ZL, low(MESSAGE*2)
-    rcall PRINT_FLASH
+    ldi temp, 1
+    sts radio_ready, temp
+    ldi r24, low(RADIO_INIT_RETURN)
+    ldi r25, high(RADIO_INIT_RETURN)
+    movw r0, r24
+    jmp RADIO_FLASH_CONT
+RADIO_INIT_RETURN:
+    ret
 
 MAIN:
     rcall RADIO_RX_SERVICE
     rcall RX_DEQUEUE
-    brcs MAIN
+    brcc MAIN_HAVE_CHAR
+    call RADIO_ECHO_FLUSH
+    rjmp MAIN
+MAIN_HAVE_CHAR:
     ; ASCII character is a direct index into the 128-byte Flash table.
     ; Offsets in the table are signed Flash WORD offsets from KEY_HANDLER_BASE.
     ; Reject non-ASCII values before indexing.
@@ -141,11 +174,7 @@ KEY_PRINTABLE:
     lds temp, tib_len
     cpi temp, 254
     brsh MAIN
-    ; Save input while radio switches to TX and back.
-    push char
-    rcall RADIO_SEND
-    pop char
-    lds temp, tib_len
+    ; Store input before echo; no hardware stack needed.
     ldi r26, low(tib)
     ldi r27, high(tib)
     add r26, temp
@@ -154,7 +183,7 @@ KEY_PRINTABLE:
     st X, char
     inc temp
     sts tib_len, temp
-    rjmp MAIN
+    rjmp KEY_ECHO_MAIN
 KEY_BACKSPACE:
     lds temp, tib_len
     tst temp
@@ -163,13 +192,21 @@ KEY_BACKSPACE:
     sts tib_len, temp
     ; PC terminal performs visual erase for a single echoed backspace.
     ldi char, 8
-    rcall RADIO_SEND
-    rjmp MAIN
+KEY_ECHO_MAIN:
+    ldi ZL, low(MAIN)
+    ldi ZH, high(MAIN)
+    jmp RADIO_ECHO_CONT
 KEY_LINE_READY:
     ldi char, 13
-    rcall RADIO_SEND
+    ldi ZL, low(KEY_ECHO_LF)
+    ldi ZH, high(KEY_ECHO_LF)
+    jmp RADIO_ECHO_CONT
+KEY_ECHO_LF:
     ldi char, 10
-    rcall RADIO_SEND
+    ldi ZL, low(KEY_LINE_TERMINATE)
+    ldi ZH, high(KEY_LINE_TERMINATE)
+    jmp RADIO_ECHO_CONT
+KEY_LINE_TERMINATE:
     lds temp, tib_len
     ldi r26, low(tib)
     ldi r27, high(tib)
@@ -179,7 +216,8 @@ KEY_LINE_READY:
     st X, r19
     clr temp
     sts parse_pos, temp
-    rcall INTERPRET_LINE
+    jmp INTERPRET_LINE
+KEY_INTERPRET_RESUME:
     clr temp
     sts tib_len, temp
     ; Every completed input line gets a response. While compiling, use
@@ -190,14 +228,17 @@ KEY_LINE_READY:
     ; Silent end-of-line signal for the terminal while compiling.
     ; 0x1E is reserved for this purpose (0x06 is radio application ACK).
     ldi char, 0x1E
-    rcall RADIO_SEND
-    rjmp MAIN
+    ldi ZL, low(MAIN)
+    ldi ZH, high(MAIN)
+    jmp RADIO_CHAR_CONT
 KEY_PRINT_OK:
     ldi ZL, low(MSG_OK*2)
     ldi ZH, high(MSG_OK*2)
 KEY_PRINT_STATUS:
-    rcall PRINT_FLASH
-    rjmp MAIN
+    ldi r24, low(MAIN)
+    ldi r25, high(MAIN)
+    movw r0, r24
+    jmp RADIO_FLASH_CONT
 
 KEY_IGNORE:
     rjmp MAIN
@@ -271,10 +312,18 @@ KEY_ACTION_TABLE:
     .db KEY_PRINTABLE - KEY_HANDLER_BASE, KEY_PRINTABLE - KEY_HANDLER_BASE ; ASCII 124, 125
     .db KEY_PRINTABLE - KEY_HANDLER_BASE, KEY_BACKSPACE - KEY_HANDLER_BASE ; ASCII 126, 127
 
+RADIO_MS_POLL:
+    lds temp, radio_ready
+    tst temp
+    breq RADIO_MS_SKIP
+    call RADIO_RX_SERVICE
+RADIO_MS_SKIP:
+    jmp GPIO_MS_RESUME
+
 RADIO_RX_SERVICE:
     ; Dynamic payload: obtain actual width before reading R_RX_PAYLOAD.
     ldi regnum, 0x17
-    rcall READ_REG
+    call READ_REG
     sbrc temp, 0
     ret
     call CSN_LOW
@@ -293,17 +342,17 @@ RX_BAD_WIDTH_OVER_1:
     brlo RX_BAD_WIDTH_OVER_2
 	jmp RX_BAD_WIDTH
 RX_BAD_WIDTH_OVER_2:
-    rcall CSN_LOW
+    call CSN_LOW
     ldi temp, 0x61             ; R_RX_PAYLOAD
-    rcall SPI_BYTE
+    call SPI_BYTE
     ldi temp, 0xFF
-    rcall SPI_BYTE
+    call SPI_BYTE
     sts rx_pending_type, temp
     ldi temp, 0xFF
-    rcall SPI_BYTE
+    call SPI_BYTE
     sts rx_pending_len, temp
     ldi temp, 0xFF
-    rcall SPI_BYTE
+    call SPI_BYTE
     sts rx_pending_seq, temp
     ; Read exactly width-3 data bytes, whether header is valid or not.
     lds count, rx_payload_width
@@ -314,15 +363,15 @@ RX_PAYLOAD_READ:
     tst count
     breq RX_PAYLOAD_DONE
     ldi temp, 0xFF
-    rcall SPI_BYTE
+    call SPI_BYTE
     st Z+, temp
     dec count
     rjmp RX_PAYLOAD_READ
 RX_PAYLOAD_DONE:
-    rcall CSN_HIGH
+    call CSN_HIGH
     ldi regnum, 0x07
     ldi value, 0x40
-    rcall WRITE_REG
+    call WRITE_REG
     lds temp, rx_pending_type
     cpi temp, 2
     brne RX_NOT_RESET
@@ -379,26 +428,26 @@ RX_SESSION_RESET:
     lds temp, rx_pending_len
     tst temp
     brne RX_SERVICE_DONE
+    lds temp, rx_pending_seq
+    tst temp
+    brne RX_SERVICE_DONE
     clr temp
     sts rx_seq_valid, temp
 RX_SEND_APP_ACK:
-    ldi char, 0x06
-    rcall RADIO_SEND
+    rcall RADIO_TX_BEGIN
+    rcall RADIO_TX_ACK
+    ldi ticks, 1
+    call DELAY_MS
+    rcall RADIO_TX_END
 RX_SERVICE_DONE:
     ret
 RX_BAD_WIDTH:
     ; Invalid dynamic payload length: flush RX FIFO and clear RX_DR.
     ldi temp, 0xE2
-    rcall COMMAND
+    call COMMAND
     ldi regnum, 0x07
     ldi value, 0x40
-    rcall WRITE_REG
-    ret
-RADIO_TX_SERVICE:
-    rcall TX_DEQUEUE
-    brcs TX_SERVICE_DONE
-    rcall RADIO_SEND
-TX_SERVICE_DONE:
+    call WRITE_REG
     ret
 RX_ENQUEUE:
     lds r26, rx_head
@@ -439,74 +488,57 @@ RX_DEQUEUE:
 RX_EMPTY:
     sec
     ret
-TX_ENQUEUE:
-    lds r26, tx_head
-    mov r19, r26
-    inc r19
-    andi r19, 31
-    lds temp, tx_tail
-    cp r19, temp
-    breq TX_FULL
-    ldi r27, high(tx_ring)
-    ldi temp, low(tx_ring)
-    add r26, temp
-    st X, char
-    sts tx_head, r19
-    clc
-    ret
-TX_FULL:
-    lds r19, tx_overflow
-    inc r19
-    sts tx_overflow, r19
-    sec
-    ret
-TX_DEQUEUE:
-    lds r26, tx_tail
-    lds r19, tx_head
-    cp r26, r19
-    breq TX_EMPTY
-    ldi r27, high(tx_ring)
-    ldi temp, low(tx_ring)
-    add r26, temp
-    ld char, X
-    lds r19, tx_tail
-    inc r19
-    andi r19, 31
-    sts tx_tail, r19
-    clc
-    ret
-TX_EMPTY:
-    sec
-    ret
-
 ; Enter PTX once. Keep CE low between packets.
 RADIO_TX_BEGIN:
-    rcall CE_LOW
+   call CE_LOW
     ldi regnum, 0x00
     ldi value, 0x0E
-    rcall WRITE_REG
+    call WRITE_REG
     ldi ticks, 2
-    rcall DELAY_MS
+    call DELAY_MS
     ret
 
-; Send one payload while already in PTX. char=r23.
-; Wait for TX_DS or MAX_RT before loading the next payload.
+ ; Stage 1: typed single-character packets, sequence zero for text.
+; ACK packets have length zero and echo the received sequence.
 RADIO_TX_BYTE:
-    rcall CSN_LOW
+    ldi flags, RF_OUTPUT
+    rjmp RADIO_TX_TEXT
+RADIO_TX_ECHO:
+    ldi flags, RF_ECHO
+RADIO_TX_TEXT:
+    call CSN_LOW
     ldi temp, 0xA0
-    rcall SPI_BYTE
+    call SPI_BYTE
+    mov temp, flags
+    call SPI_BYTE
+    ldi temp, 1
+    call SPI_BYTE
+    clr temp
+    call SPI_BYTE
     mov temp, char
-    rcall SPI_BYTE
-    rcall CSN_HIGH
-    rcall CE_HIGH
-    rcall DELAY_20US
-    rcall CE_LOW
+    call SPI_BYTE
+    rjmp RADIO_TX_LAUNCH
+RADIO_TX_ACK:
+    call CSN_LOW
+    ldi temp, 0xA0
+    call SPI_BYTE
+    ldi temp, RF_APP_ACK
+    call SPI_BYTE
+    clr temp
+    call SPI_BYTE
+    lds temp, rx_pending_seq
+    call SPI_BYTE
+RADIO_TX_LAUNCH:
+    call CSN_HIGH
+    call CE_HIGH
+    call DELAY_20US
+    call CE_LOW
 BURST_WAIT_TX:
-    rcall CSN_LOW
+    call CSN_LOW
     ldi temp, 0xFF
-    rcall SPI_BYTE
+    call SPI_BYTE
     mov flags, temp
-    rcall CSN_HIGH
+    call CSN_HIGH
     sbrc flags, 5
     rjmp BURST_TX_DONE
     sbrc flags, 4
@@ -515,322 +547,217 @@ BURST_WAIT_TX:
 BURST_TX_DONE:
     ldi regnum, 0x07
     ldi value, 0x20
-    rcall WRITE_REG
+    call WRITE_REG
     ret
 BURST_TX_FAILED:
     ldi regnum, 0x07
     ldi value, 0x10
-    rcall WRITE_REG
+    call WRITE_REG
     ldi temp, 0xE1
-    rcall COMMAND
+    call COMMAND
     ret
 
 ; Return to PRX once after entire message.
 RADIO_TX_END:
-    rcall CE_LOW
+    call CE_LOW
     ldi regnum, 0x00
     ldi value, 0x0F
-    rcall WRITE_REG
+    call WRITE_REG
     ldi ticks, 2
-    rcall DELAY_MS
-    rcall CE_HIGH
+    call DELAY_MS
+    call CE_HIGH
     ret
 
-; Preserve the proven single-byte send for echo traffic.
-RADIO_SEND:
-    rcall RADIO_TX_BEGIN
-    rcall RADIO_TX_BYTE
+; Append ordinary output. Preserve X, Z, r0-r15, r17 and char.
+; Flush on full buffer, LF or the silent compiler line-complete marker.
+RADIO_OUTPUT_APPEND:
+    push XL
+    push XH
+    lds temp, tx_output_len
+    ldi XL, low(tx_output_buf)
+    ldi XH, high(tx_output_buf)
+    add XL, temp
+    adc XH, ZERO
+    st X, char
+    inc temp
+    sts tx_output_len, temp
+    pop XH
+    pop XL
+    cpi temp, RF_OUTPUT_MAX
+    breq RADIO_OUTPUT_FLUSH
+    cpi char, 10
+    breq RADIO_OUTPUT_FLUSH
+    cpi char, 0x1E
+    breq RADIO_OUTPUT_FLUSH
+    ret
+
+; Send [RF_OUTPUT, length, 0, bytes...] in one PTX session.
+; Same clobber contract as the original RADIO_SEND.
+RADIO_OUTPUT_FLUSH:
+    lds temp, tx_output_len
+    tst temp
+    breq RADIO_OUTPUT_EMPTY
+    push XL
+    push XH
+    call RADIO_TX_BEGIN
+    call CSN_LOW
+    ldi temp, 0xA0
+    call SPI_BYTE
+    ldi temp, RF_OUTPUT
+    call SPI_BYTE
+    lds flags, tx_output_len
+    mov temp, flags
+    call SPI_BYTE
+    clr temp
+    call SPI_BYTE
+    ldi XL, low(tx_output_buf)
+    ldi XH, high(tx_output_buf)
+RADIO_OUTPUT_LOAD:
+    ld temp, X+
+    call SPI_BYTE
+    dec flags
+    brne RADIO_OUTPUT_LOAD
+    call RADIO_TX_LAUNCH
     ldi ticks, 1
-    rcall DELAY_MS
-    rcall RADIO_TX_END
+    call DELAY_MS
+    call RADIO_TX_END
+    sts tx_output_len, ZERO
+    pop XH
+    pop XL
+RADIO_OUTPUT_EMPTY:
     ret
 
-; --------------------- Forth interpreter --------------------------
-; PRINT_FLASH: Z points to zero-terminated Flash string. Sends one
-; complete burst; Z is preserved by the radio SPI helpers.
-PRINT_FLASH:
-    rcall RADIO_TX_BEGIN
-PF_NEXT:
+; Jump-based output entry. Z holds continuation word address.
+RADIO_CHAR_CONT:
+    lds temp, radio_ready
+    tst temp
+    breq RADIO_CHAR_SKIP
+    call RADIO_OUTPUT_APPEND
+RADIO_CHAR_SKIP:
+    ijmp
+
+ ; Keyboard echoes are buffered separately from ordinary Forth output.
+; Preserve continuation Z and the existing radio register contract.
+RADIO_ECHO_CONT:
+    lds temp, radio_ready
+    tst temp
+    breq RADIO_ECHO_SKIP
+    call RADIO_OUTPUT_FLUSH
+    call RADIO_ECHO_APPEND
+RADIO_ECHO_SKIP:
+    ijmp
+
+RADIO_ECHO_APPEND:
+    push XL
+    push XH
+    lds temp, tx_echo_len
+    ldi XL, low(tx_echo_buf)
+    ldi XH, high(tx_echo_buf)
+    add XL, temp
+    adc XH, ZERO
+    st X, char
+    inc temp
+    sts tx_echo_len, temp
+    pop XH
+    pop XL
+    cpi temp, RF_ECHO_MAX
+    breq RADIO_ECHO_FLUSH
+    ; CR and LF must be visible before interpretation starts.
+    cpi char, 13
+    breq RADIO_ECHO_FLUSH
+    cpi char, 10
+    breq RADIO_ECHO_FLUSH
+    ; A single manual key normally empties the ring immediately.
+    lds temp, rx_head
+    lds r19, rx_tail
+    cp temp, r19
+    breq RADIO_ECHO_FLUSH
+    ret
+
+; Send [RF_ECHO, length, 0, bytes...] using the existing TX timing.
+; MAIN also flushes on an empty dequeue (e.g. ignored trailing input).
+RADIO_ECHO_FLUSH:
+    lds temp, tx_echo_len
+    tst temp
+    breq RADIO_ECHO_EMPTY
+    push XL
+    push XH
+    call RADIO_TX_BEGIN
+    call CSN_LOW
+    ldi temp, 0xA0
+    call SPI_BYTE
+    ldi temp, RF_ECHO
+    call SPI_BYTE
+    lds flags, tx_echo_len
+    mov temp, flags
+    call SPI_BYTE
+    clr temp
+    call SPI_BYTE
+    ldi XL, low(tx_echo_buf)
+    ldi XH, high(tx_echo_buf)
+RADIO_ECHO_LOAD:
+    ld temp, X+
+    call SPI_BYTE
+    dec flags
+    brne RADIO_ECHO_LOAD
+    call RADIO_TX_LAUNCH
+    ldi ticks, 1
+    call DELAY_MS
+    call RADIO_TX_END
+    sts tx_echo_len, ZERO
+    pop XH
+    pop XL
+RADIO_ECHO_EMPTY:
+    ret
+
+ ; Error-message radio entry: Z = Flash byte pointer, r25:r24 =
+; continuation word address. Driver owns all hardware calls here.
+; r9:r8 is scratch on error paths and preserved by the radio helpers.
+RADIO_ERROR_BURST:
+    lds temp, radio_ready
+    tst temp
+    brne RADIO_ERROR_RF
+AUTOSTART_ERROR:
+    ; Breakpoint here: Z points to error text; preserve continuation.
+    movw ZL, r24
+    ijmp
+RADIO_ERROR_RF:
+    movw r8, r24
+RADIO_ERROR_BYTE:
     lpm char, Z+
     tst char
-    breq PF_DONE
-    rcall RADIO_TX_BYTE
-    ldi ticks, 1
-    rcall DELAY_MS
-    rjmp PF_NEXT
-PF_DONE:
-    rcall RADIO_TX_END
-    ret
+    breq RADIO_ERROR_DONE
+    call RADIO_OUTPUT_APPEND
+    rjmp RADIO_ERROR_BYTE
+RADIO_ERROR_DONE:
+    call RADIO_OUTPUT_FLUSH
+    movw ZL, r8
+    ijmp
 
-; SEND_CHAR: one-byte radio output. Used for .S and diagnostics.
-SEND_CHAR:
-    rcall RADIO_SEND
-    ret
+; Flash text burst, Z = byte pointer, r1:r0 = continuation.
+; Driver preserves export header and thread state in r8-r15.
+RADIO_FLASH_CONT:
+    lds temp, radio_ready
+    tst temp
+    brne RADIO_FLASH_RF
+    movw ZL, r0
+    ijmp
+RADIO_FLASH_RF:
+RADIO_FLASH_BYTE:
+    lpm char, Z+
+    tst char
+    breq RADIO_FLASH_DONE
+    call RADIO_OUTPUT_APPEND
+    rjmp RADIO_FLASH_BYTE
+RADIO_FLASH_DONE:
+    call RADIO_OUTPUT_FLUSH
+    movw ZL, r0
+    ijmp
 
-; Print 16-bit unsigned r25:r24 as decimal, using subtraction of
-; 10000,1000,100,10,1. Registers r24:r25 are modified.
-PRINT_U16:
-    ldi r26, low(DEC_POWERS*2)
-    ldi r27, high(DEC_POWERS*2)
-    ; X cannot LPM; copy Flash pointer into Z and preserve across sends
-    movw r30, r26
-    ldi r17, 5
-    clr r15              ; leading nonzero seen
-PU_DIGIT:
-    lpm r20, Z+
-    lpm r21, Z+
-    clr r14
-PU_SUB:
-    cp r24, r20
-    cpc r25, r21
-    brlo PU_EMIT
-    sub r24, r20
-    sbc r25, r21
-    inc r14
-    rjmp PU_SUB
-PU_EMIT:
-    tst r14
-    brne PU_PRINT
-    tst r15
-    brne PU_PRINT
-    cpi r17, 1
-    brne PU_SKIP
-PU_PRINT:
-    ldi r16, 1
-    mov r15, r16
-    mov char, r14
-    subi char, -48
-    push r20
-    push r21
-    push r24
-    push r25
-    rcall SEND_CHAR
-    pop r25
-    pop r24
-    pop r21
-    pop r20
-PU_SKIP:
-    dec r17
-    brne PU_DIGIT
-    ret
-
-	;/////////////////////////////////
-
-	
-; ------------------------------------------------------------
-; DUMP_COMPILE_STATE
-;
-; Prints:
-; DBG TOKEN=... MODE=... HERE=... DEPTH=... TOP=...
-;
-; Uses existing PRINT_FLASH, PRINT_U16 and SEND_CHAR.
-; Preserves all CPU registers and SREG.
-; Does not change the Forth data stack.
-; ------------------------------------------------------------
-
-DUMP_COMPILE_STATE:
-    push r0
-    in   r0, 0x3F
-    push r0
-    push r1
-    push r2
-    push r3
-    push r4
-    push r5
-    push r6
-    push r7
-    push r8
-    push r9
-    push r10
-    push r11
-    push r12
-    push r13
-    push r14
-    push r15
-    push r16
-    push r17
-    push r18
-    push r19
-    push r20
-    push r21
-    push r22
-    push r23
-    push r24
-    push r25
-    push r26
-    push r27
-    push r28
-    push r29
-    push r30
-    push r31
-
-    ldi ZL, low(DBG_TOKEN*2)
-    ldi ZH, high(DBG_TOKEN*2)
-    rcall PRINT_FLASH
-
-    clr r12
-DBG_TOKEN_LOOP:
-    lds r16, token_len
-    cp r12, r16
-    brsh DBG_TOKEN_DONE
-
-    ldi XL, low(token)
-    ldi XH, high(token)
-    add XL, r12
-    clr r17
-    adc XH, r17
-    ld char, X
-    rcall SEND_CHAR
-
-    inc r12
-    rjmp DBG_TOKEN_LOOP
-
-DBG_TOKEN_DONE:
-    ldi ZL, low(DBG_MODE*2)
-    ldi ZH, high(DBG_MODE*2)
-    rcall PRINT_FLASH
-
-    lds r24, compile_mode
-    clr r25
-    rcall PRINT_U16
-
-    ldi ZL, low(DBG_HERE*2)
-    ldi ZH, high(DBG_HERE*2)
-    rcall PRINT_FLASH
-
-    lds r24, ram_thread_here
-    lds r25, ram_thread_here+1
-    rcall PRINT_U16
-
-    ldi ZL, low(DBG_DEPTH*2)
-    ldi ZH, high(DBG_DEPTH*2)
-    rcall PRINT_FLASH
-
-    lds r24, stack_depth
-    clr r25
-    rcall PRINT_U16
-
-    lds r16, stack_depth
-    tst r16
-    breq DBG_NO_TOP
-
-    ldi ZL, low(DBG_TOP*2)
-    ldi ZH, high(DBG_TOP*2)
-    rcall PRINT_FLASH
-
-    ; Y points to next free data-stack byte.
-    movw r30, r28
-    sbiw r30, 2
-    ld r24, Z+
-    ld r25, Z
-    rcall PRINT_U16
-
-DBG_NO_TOP:
-    ldi char, 13
-    rcall SEND_CHAR
-    ldi char, 10
-    rcall SEND_CHAR
-
-    pop r31
-    pop r30
-    pop r29
-    pop r28
-    pop r27
-    pop r26
-    pop r25
-    pop r24
-    pop r23
-    pop r22
-    pop r21
-    pop r20
-    pop r19
-    pop r18
-    pop r17
-    pop r16
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop r11
-    pop r10
-    pop r9
-    pop r8
-    pop r7
-    pop r6
-    pop r5
-    pop r4
-    pop r3
-    pop r2
-    pop r1
-    pop r0
-    out 0x3F, r0
-    pop r0
-    ret
-
-DBG_TOKEN:
-    .db "DBG TOKEN=", 0
-DBG_MODE:
-    .db " MODE=", 0
-DBG_HERE:
-    .db " HERE=", 0
-DBG_DEPTH:
-    .db " DEPTH=", 0
-DBG_TOP:
-    .db " TOP=", 0
-
-
-	;/////////////////////////////////
-
-
-; PRINT_SIGNED: signed 16-bit r25:r24
-PRINT_SIGNED:
-    sbrs r25, 7
-    rjmp PRINT_U16
-    com r24
-    com r25
-    adiw r24, 1
-    push r24
-    push r25
-    ldi char, '-'
-    rcall SEND_CHAR
-    pop r25
-    pop r24
-    rjmp PRINT_U16
-
-; PUSH_CELL r25:r24 -> data stack; carry set on failure.
-PUSH_CELL:
-    lds r16, stack_depth
-    cpi r16, 128
-    brsh PUSH_BAD
-    st Y+, r24
-    st Y+, r25
-    inc r16
-    sts stack_depth, r16
-    clc
-    ret
-PUSH_BAD:
-    sec
-    ret
-; POP_CELL -> r25:r24; carry set on underflow.
-POP_CELL:
-    lds r16, stack_depth
-    tst r16
-    breq POP_BAD
-    sbiw r28, 2
-    ld r24, Y+
-    ld r25, Y+
-    sbiw r28, 2
-    dec r16
-    sts stack_depth, r16
-    clc
-    ret
-POP_BAD:
-    sec
-    ret
-
+; --------------------- Forth interpreter --------------------------
 ; Parser: space-delimited tokens, case-insensitive for A-Z.
-; TOKEN_NEXT returns C=1 at end, C=0 with token NUL-terminated.
-TOKEN_NEXT:
+; TOKEN_NEXT_CONT returns C=1 at end, C=0 with token NUL-terminated.
+TOKEN_NEXT_CONT:
     lds r16, parse_pos
     ldi r26, low(tib)
     ldi r27, high(tib)
@@ -879,126 +806,20 @@ TOKEN_TERMINATE:
     subi r16, low(tib)
     sts parse_pos, r16
     clc
-    ret
+    movw ZL, r22
+    ijmp
 TOKEN_END:
     sec
-    ret
+    movw ZL, r22
+    ijmp
 
-/*
-; Flash dictionary with linked headers. Each header stores a Flash
-; WORD address link, followed by length/name. Code follows immediately.
-; FIND_WORD returns the Flash word address of the first instruction.
-; The assembler-time Link symbol points to the latest header.
-FIND_WORD:
-    ldi r24, low(Link)
-    ldi r25, high(Link)
-
-FIND_ENTRY:
-    ; Convert Flash word address to byte address
-    movw ZL, r24
-    lsl ZL
-    rol ZH
-
-    ; Read link to previous definition
-    lpm r14, Z+
-    lpm r15, Z+
-
-    ; Read dictionary name length
-    lpm r16, Z+
-
-    ; Compare with token length
-    lds r19, token_len
-    cp r16, r19
-    brne FIND_NEXT
-
-    ; Compare name characters
-    ldi XL, low(token)
-    ldi XH, high(token)
-
-    mov r17, r16
-
-FIND_COMPARE:
-    ld r18, X+
-    lpm r19, Z+
-
-    cp r18, r19
-    brne FIND_NEXT
-
-    dec r17
-    brne FIND_COMPARE
-
-    ; Name matched.
-    ; r16 still contains the dictionary name length.
-
-    ; Even-length names have a padding byte
-    sbrs r16, 0
-    adiw ZL, 1
-
-    ; Convert byte address to Flash word address
-    lsr ZH
-    ror ZL
-
-    movw r24, ZL
-    clc
-    ret
-
-FIND_NEXT:
-    ; Follow previous dictionary link
-    movw r24, r14
-
-    mov r19, r24
-    or r19, r25
-    brne FIND_ENTRY
-
-    ; Not found
-    sec
-    ret
-*/
-
-; Detect the two-character ." token (not a normal dictionary word).
-IS_DOT_QUOTE:
-    lds r18, token_len
-    cpi r18, 2
-    brne IDQ_NO
-    lds r18, token
-    cpi r18, '.'
-    brne IDQ_NO
-    lds r18, token+1
-    cpi r18, '"'
-    brne IDQ_NO
-    clc
-    ret
-IDQ_NO:
-    sec
-    ret
-
-IS_S_QUOTE:
-    lds r18, token_len
-    cpi r18, 2
-    brne ISQ_NO
-    lds r18, token
-    cpi r18, 'S'
-    brne ISQ_NO
-    lds r18, token+1
-    cpi r18, '"'
-    brne ISQ_NO
-    clc
-    ret
-ISQ_NO:
-    sec
-    ret
-
-; Locate the closing quote in TIB. On success X points to the first
-; character and r14 contains its length (maximum 120 bytes).
-; parse_pos is advanced beyond the closing quote.
+ ; Shared quote parser: r22:r23 continuation, X=start, r14=length.
 DQ_PARSE:
     lds r18, parse_pos
     ldi XL, low(tib)
     ldi XH, high(tib)
     add XL, r18
-    clr r19
-    adc XH, r19
-    ; TOKEN_NEXT has already consumed the delimiter after .".
+    adc XH, ZERO
     movw r12, XL
     clr r14
 DQ_SCAN:
@@ -1018,152 +839,112 @@ DQ_PARSE_OK:
     sts parse_pos, r18
     movw XL, r12
     clc
-    ret
+    rjmp DQ_PARSE_RETURN
 DQ_PARSE_BAD:
     sec
-    ret
+DQ_PARSE_RETURN:
+    movw ZL, r22
+    ijmp
 
-; ." in interpretation state sends immediately; in compile state it
-; appends XT_DOT_QUOTE, a 16-bit length, and packed character bytes.
-; A failed compilation is rolled back by COMPILE_ABORT.
 DOT_QUOTE_WORD:
-    rcall DQ_PARSE
-    brcs DQ_WORD_BAD
+    ldi r22, low(DQ_PARSED)
+    ldi r23, high(DQ_PARSED)
+    rjmp DQ_PARSE
+DQ_PARSED:
+    brcc DQ_VALID
+    rjmp QUOTE_BAD
+DQ_VALID:
     lds r18, compile_mode
     tst r18
     brne DQ_COMPILE
-    clr r15
-    rcall SEND_RAM_BYTES
-    clc
-    ret
+DQ_SEND_NEXT:
+    tst r14
+    brne DQ_SEND_BYTE
+    jmp INTERPRET_NEXT
+DQ_SEND_BYTE:
+    ld char, X+
+    dec r14
+    ldi ZL, low(DQ_SEND_NEXT)
+    ldi ZH, high(DQ_SEND_NEXT)
+    jmp RADIO_CHAR_CONT
 DQ_COMPILE:
     ldi r24, low(XT_DOT_QUOTE)
     ldi r25, high(XT_DOT_QUOTE)
-    rcall RAM_COMPILE_XT
-    brcs DQ_WORD_BAD
-    mov r24, r14
-    clr r25
-    rcall RAM_COMPILE_XT
-    brcs DQ_WORD_BAD
-    ; Reconstruct start of string from updated parse_pos and its length.
-    lds r18, parse_pos
-    sub r18, r14
-    dec r18         ; skip back over closing quote
-    ldi XL, low(tib)
-    ldi XH, high(tib)
-    add XL, r18
-    clr r19
-    adc XH, r19
-DQ_COMPILE_LOOP:
-    tst r14
-    breq DQ_WORD_OK
-    ld r24, X+
-    dec r14
-    clr r25
-    tst r14
-    breq DQ_COMPILE_CELL
-    ld r25, X+
-    dec r14
-DQ_COMPILE_CELL:
-    push XL
-    push XH
-    rcall RAM_COMPILE_XT
-    pop XH
-    pop XL
-    brcs DQ_WORD_BAD
-    rjmp DQ_COMPILE_LOOP
-DQ_WORD_OK:
-    clc
-    ret
-DQ_WORD_BAD:
-    sec
-    ret
+    rjmp QUOTE_COMPILE
 
-; S" ( -- c-addr u ) when interpreting, or compile inline counted text.
-; Shares DQ_PARSE and the inline format with .".
 S_QUOTE_WORD:
-    call DQ_PARSE
-    brcs SQ_WORD_BAD
+    ldi r22, low(SQ_PARSED)
+    ldi r23, high(SQ_PARSED)
+    rjmp DQ_PARSE
+SQ_PARSED:
+    brcc SQ_VALID
+    rjmp QUOTE_BAD
+SQ_VALID:
     lds r18, compile_mode
     tst r18
     brne SQ_COMPILE
-    ; X points into TIB, r14 is byte count.
-    movw r24, XL
-    call PUSH_CELL
-    brcs SQ_WORD_BAD
-    mov r24, r14
-    clr r25
-    call PUSH_CELL
-    brcs SQ_WORD_BAD
-    clc
-    ret
+    ; Reserve both stack cells before writing either.
+    movw r24, YL
+    adiw r24, 4
+    ldi r18, low(data_stack+256)
+    ldi r19, high(data_stack+256)
+    cp r18, r24
+    cpc r19, r25
+    brlo QUOTE_BAD
+    st Y+, XL
+    st Y+, XH
+    st Y+, r14
+    st Y+, ZERO
+    jmp INTERPRET_NEXT
 SQ_COMPILE:
     ldi r24, low(XT_S_QUOTE)
     ldi r25, high(XT_S_QUOTE)
-    call RAM_COMPILE_XT
-    brcs SQ_WORD_BAD
-    mov r24, r14
-    clr r25
-    call RAM_COMPILE_XT
-    brcs SQ_WORD_BAD
-    lds r18, parse_pos
-    sub r18, r14
+QUOTE_COMPILE:
+    ; Reserve XT + length + even-padded text in one operation.
+    lds ZL, ram_thread_here
+    lds ZH, ram_thread_here+1
+    movw r20, ZL
+    mov r18, r14
+    inc r18
+    andi r18, 0xFE
+    subi r18, -4
+    add r20, r18
+    adc r21, ZERO
+    ldi r18, low(RAM_DICT_END)
+    ldi r19, high(RAM_DICT_END)
+    cp r18, r20
+    cpc r19, r21
+    brlo QUOTE_FULL
+    st Z+, r24
+    st Z+, r25
+    st Z+, r14
+    st Z+, ZERO
+    mov r18, r14
+QUOTE_COPY:
+    tst r18
+    breq QUOTE_PAD
+    ld r19, X+
+    st Z+, r19
     dec r18
-    ldi XL, low(tib)
-    ldi XH, high(tib)
-    add XL, r18
-    clr r19
-    adc XH, r19
-SQ_COMPILE_LOOP:
-    tst r14
-    breq SQ_WORD_OK
-    ld r24, X+
-    dec r14
-    clr r25
-    tst r14
-    breq SQ_COMPILE_CELL
-    ld r25, X+
-    dec r14
-SQ_COMPILE_CELL:
-    push XL
-    push XH
-    call RAM_COMPILE_XT
-    pop XH
-    pop XL
-    brcs SQ_WORD_BAD
-    rjmp SQ_COMPILE_LOOP
-SQ_WORD_OK:
-    clc
-    ret
-SQ_WORD_BAD:
-    sec
-    ret
-
-; Send r15:r14 bytes from SRAM X, preserving pointer/count across radio.
-SEND_RAM_BYTES:
-    mov r18, r14
-    or r18, r15
-    breq SRB_DONE
-SRB_NEXT:
-    ld char, X+
-    push XL
-    push XH
-    push r14
-    push r15
-    rcall SEND_CHAR
-    pop r15
-    pop r14
-    pop XH
-    pop XL
-    movw r24, r14
-    subi r24, 1
-    sbci r25, 0
-    movw r14, r24
-    mov r18, r14
-    or r18, r15
-    brne SRB_NEXT
-SRB_DONE:
-    ret
+    rjmp QUOTE_COPY
+QUOTE_PAD:
+    sbrc r14, 0
+    st Z+, ZERO
+    sts ram_thread_here, ZL
+    sts ram_thread_here+1, ZH
+    sts ram_here, ZL
+    sts ram_here+1, ZH
+    jmp INTERPRET_NEXT
+QUOTE_FULL:
+    ldi r18, 1
+    sts compile_dict_full, r18
+QUOTE_BAD:
+    lds r18, compile_mode
+    tst r18
+    breq QUOTE_INTERPRET_BAD
+    jmp COMPILE_ABORT
+QUOTE_INTERPRET_BAD:
+    jmp INTERPRET_UNKNOWN
 
 ; Decimal parser: unsigned 0..65535 or signed -32768..32767
 ; Returns C=0 and number in r25:r24, else C=1.
@@ -1213,220 +994,395 @@ PN_DIGIT:
     adiw r24, 1
 PN_OK:
     clc
-    ret
+    movw ZL, r22
+    ijmp
 PN_BAD:
     sec
-    ret
+    movw ZL, r22
+    ijmp
 
 ; Interpret tokens, or compile them into the active RAM definition.
 INTERPRET_LINE:
 INTERPRET_NEXT:
-    rcall TOKEN_NEXT
+    ldi r22, low(INTERPRET_TOKEN_DONE)
+    ldi r23, high(INTERPRET_TOKEN_DONE)
+    jmp TOKEN_NEXT_CONT
+INTERPRET_TOKEN_DONE:
     brcc INTERPRET_HAVE_TOKEN
     rjmp INTERPRET_DONE
 INTERPRET_HAVE_TOKEN:
+    sts compile_dict_full, ZERO
+    lds r18, compile_discard
+    tst r18
+    breq INTERPRET_ACTIVE_TOKEN
+    jmp DISCARD_TOKEN
+INTERPRET_ACTIVE_TOKEN:
     ; ." consumes the remainder of the quoted text, including spaces.
-    rcall IS_DOT_QUOTE
-    brcs INTERPRET_NOT_QUOTE
-    rcall DOT_QUOTE_WORD
-    brcc INTERPRET_NEXT
-    lds r18, compile_mode
-    tst r18
-    brne DQ_COMPILE_FAILED
-    jmp INTERPRET_UNKNOWN
-DQ_COMPILE_FAILED:
-    jmp COMPILE_ABORT
+    lds r18, token_len
+    cpi r18, 2
+    brne INTERPRET_NOT_QUOTE
+    lds r18, token
+    cpi r18, '.'
+    brne INTERPRET_NOT_QUOTE
+    lds r18, token+1
+    cpi r18, '"'
+    brne INTERPRET_NOT_QUOTE
+    jmp DOT_QUOTE_WORD
 INTERPRET_NOT_QUOTE:
-    call IS_S_QUOTE
-    brcs INTERPRET_NOT_S_QUOTE
-    call S_QUOTE_WORD
-    brcc INTERPRET_SQ_SUCCESS
-    lds r18, compile_mode
-    tst r18
-    brne INTERPRET_SQ_COMPILE_FAILED
-    jmp INTERPRET_UNKNOWN
-INTERPRET_SQ_COMPILE_FAILED:
-    jmp COMPILE_ABORT
-INTERPRET_SQ_SUCCESS:
-    jmp INTERPRET_NEXT
+    lds r18, token_len
+    cpi r18, 2
+    brne INTERPRET_NOT_S_QUOTE
+    lds r18, token
+    cpi r18, 'S'
+    brne INTERPRET_NOT_S_QUOTE
+    lds r18, token+1
+    cpi r18, '"'
+    brne INTERPRET_NOT_S_QUOTE
+    jmp S_QUOTE_WORD
 INTERPRET_NOT_S_QUOTE:
     lds r18, compile_mode
     tst r18
-    brne INTERPRET_COMPILING
+	breq INTERPRET_COMPILING_SKIP
+	jmp INTERPRET_COMPILING
+INTERPRET_COMPILING_SKIP:
     ; A colon consumes the following name itself.
-    rcall IS_COLON
-    brcs INTERPRET_LOOKUP
-    rcall BEGIN_COLON
-    rjmp INTERPRET_NEXT
+    lds r18, token_len
+    cpi r18, 1
+    brne INTERPRET_LOOKUP
+    lds r18, token
+    cpi r18, ':'
+    brne INTERPRET_LOOKUP
+    jmp BEGIN_COLON
 INTERPRET_LOOKUP:
-    rcall IS_CREATE
-    brcs INTERPRET_CHECK_CONSTANT
-    rcall CREATE_WORD
-    rjmp INTERPRET_NEXT
+    lds r18, token_len
+    cpi r18, 6
+    brne INTERPRET_CHECK_CONSTANT
+    ldi ZL, low(token)
+    ldi ZH, high(token)
+    ldi r18, 'C'
+    ld r19, Z+
+    cp r18, r19
+    brne INTERPRET_CHECK_CONSTANT
+    ldi r18, 'R'
+    ld r19, Z+
+    cp r18, r19
+    brne INTERPRET_CHECK_CONSTANT
+    ldi r18, 'E'
+    ld r19, Z+
+    cp r18, r19
+    brne INTERPRET_CHECK_CONSTANT
+    ldi r18, 'A'
+    ld r19, Z+
+    cp r18, r19
+    brne INTERPRET_CHECK_CONSTANT
+    ldi r18, 'T'
+    ld r19, Z+
+    cp r18, r19
+    brne INTERPRET_CHECK_CONSTANT
+    ldi r18, 'E'
+    ld r19, Z+
+    cp r18, r19
+    brne INTERPRET_CHECK_CONSTANT
+    jmp CREATE_WORD
 INTERPRET_CHECK_CONSTANT:
-    rcall IS_CONSTANT
-    brcs INTERPRET_CHECK_VARIABLE
-    rcall CONSTANT_WORD
-    rjmp INTERPRET_NEXT
+    lds r18, token_len
+    cpi r18, 8
+    brne INTERPRET_CHECK_VARIABLE
+    ldi ZL, low(token)
+    ldi ZH, high(token)
+    ld r19, Z+
+    cpi r19, 'C'
+    brne INTERPRET_CHECK_VARIABLE
+    ld r19, Z+
+    cpi r19, 'O'
+    brne INTERPRET_CHECK_VARIABLE
+    ld r19, Z+
+    cpi r19, 'N'
+    brne INTERPRET_CHECK_VARIABLE
+    ld r19, Z+
+    cpi r19, 'S'
+    brne INTERPRET_CHECK_VARIABLE
+    ld r19, Z+
+    cpi r19, 'T'
+    brne INTERPRET_CHECK_VARIABLE
+    ld r19, Z+
+    cpi r19, 'A'
+    brne INTERPRET_CHECK_VARIABLE
+    ld r19, Z+
+    cpi r19, 'N'
+    brne INTERPRET_CHECK_VARIABLE
+    ld r19, Z+
+    cpi r19, 'T'
+    brne INTERPRET_CHECK_VARIABLE
+    jmp CONSTANT_WORD
 INTERPRET_CHECK_VARIABLE:
-    rcall IS_VARIABLE
-    brcs INTERPRET_NORMAL_LOOKUP
-    rcall VARIABLE_WORD
-    rjmp INTERPRET_NEXT
+    lds r18, token_len
+    cpi r18, 8
+    brne INTERPRET_NORMAL_LOOKUP
+    ldi ZL, low(token)
+    ldi ZH, high(token)
+    ld r19, Z+
+    cpi r19, 'V'
+    brne INTERPRET_NORMAL_LOOKUP
+    ld r19, Z+
+    cpi r19, 'A'
+    brne INTERPRET_NORMAL_LOOKUP
+    ld r19, Z+
+    cpi r19, 'R'
+    brne INTERPRET_NORMAL_LOOKUP
+    ld r19, Z+
+    cpi r19, 'I'
+    brne INTERPRET_NORMAL_LOOKUP
+    ld r19, Z+
+    cpi r19, 'A'
+    brne INTERPRET_NORMAL_LOOKUP
+    ld r19, Z+
+    cpi r19, 'B'
+    brne INTERPRET_NORMAL_LOOKUP
+    ld r19, Z+
+    cpi r19, 'L'
+    brne INTERPRET_NORMAL_LOOKUP
+    ld r19, Z+
+    cpi r19, 'E'
+    brne INTERPRET_NORMAL_LOOKUP
+    jmp VARIABLE_WORD
 INTERPRET_NORMAL_LOOKUP:
-    rcall FIND_WORD
+    ldi r20, low(INTERPRET_LOOKUP_DONE)
+    ldi r21, high(INTERPRET_LOOKUP_DONE)
+    jmp FIND_WORD
+INTERPRET_LOOKUP_DONE:
     brcs INTERPRET_NUMBER
-    rcall RUN_XT
-    rjmp INTERPRET_NEXT
+    jmp RUN_XT
 INTERPRET_NUMBER:
-    rcall PARSE_NUMBER
+    ldi r22, low(INTERPRET_NUMBER_DONE)
+    ldi r23, high(INTERPRET_NUMBER_DONE)
+    jmp PARSE_NUMBER
+INTERPRET_NUMBER_DONE:
     brcc INTERPRET_HAVE_NUMBER
     rjmp INTERPRET_UNKNOWN
 INTERPRET_HAVE_NUMBER:
-    rcall PUSH_CELL
-    brcc INTERPRET_NEXT
-    call WORD_OVERFLOW
-    rjmp INTERPRET_NEXT
+    cpi YH, high(data_stack+256)
+    brsh CS_SAFE_2
+    st Y+, r24
+    st Y+, r25
+    jmp INTERPRET_NEXT
+CS_SAFE_2:
+    ldi ZL, low(MSG_OVER*2)
+    ldi ZH, high(MSG_OVER*2)
+    ldi r24, low(INTERPRET_NEXT)
+    ldi r25, high(INTERPRET_NEXT)
+    jmp RADIO_ERROR_BURST
 INTERPRET_COMPILING:
-    rcall IS_IF
+    ldi r30, low(IF_NAME*2)
+    ldi r31, high(IF_NAME*2)
+    ldi r22, low(CF3_MATCH_IF)
+    ldi r23, high(CF3_MATCH_IF)
+    jmp MATCH_CF_NAME
+CF3_MATCH_IF:
     brcs COMPILE_CHECK_ELSE
-    rcall COMPILE_IF
-    brcc CF_IF_OK
-    jmp COMPILE_ABORT
-CF_IF_OK:
-    jmp INTERPRET_NEXT
+    jmp COMPILE_IF
 COMPILE_CHECK_ELSE:
-    rcall IS_ELSE
+    ldi r30, low(ELSE_NAME*2)
+    ldi r31, high(ELSE_NAME*2)
+    ldi r22, low(CF3_MATCH_ELSE)
+    ldi r23, high(CF3_MATCH_ELSE)
+    jmp MATCH_CF_NAME
+CF3_MATCH_ELSE:
     brcs COMPILE_CHECK_THEN
-    rcall COMPILE_ELSE
-    brcc CF_ELSE_OK
-    jmp COMPILE_ABORT
-CF_ELSE_OK:
-    jmp INTERPRET_NEXT
+    jmp COMPILE_ELSE
 COMPILE_CHECK_THEN:
-    rcall IS_THEN
+    ldi r30, low(THEN_NAME*2)
+    ldi r31, high(THEN_NAME*2)
+    ldi r22, low(CF3_MATCH_THEN)
+    ldi r23, high(CF3_MATCH_THEN)
+    jmp MATCH_CF_NAME
+CF3_MATCH_THEN:
     brcs COMPILE_CHECK_BEGIN
-    rcall COMPILE_THEN
-    brcc CF_THEN_OK
-    jmp COMPILE_ABORT
-CF_THEN_OK:
-    jmp INTERPRET_NEXT
+    jmp COMPILE_THEN
 COMPILE_CHECK_BEGIN:
-    rcall IS_BEGIN
+    ldi r30, low(BEGIN_NAME*2)
+    ldi r31, high(BEGIN_NAME*2)
+    ldi r22, low(CF3_MATCH_BEGIN)
+    ldi r23, high(CF3_MATCH_BEGIN)
+    jmp MATCH_CF_NAME
+CF3_MATCH_BEGIN:
     brcs COMPILE_CHECK_UNTIL
-    rcall COMPILE_BEGIN
-    brcc CF_BEGIN_OK
-    jmp COMPILE_ABORT
-CF_BEGIN_OK:
-    jmp INTERPRET_NEXT
+    jmp COMPILE_BEGIN
 COMPILE_CHECK_UNTIL:
-    rcall IS_UNTIL
+    ldi r30, low(UNTIL_NAME*2)
+    ldi r31, high(UNTIL_NAME*2)
+    ldi r22, low(CF3_MATCH_UNTIL)
+    ldi r23, high(CF3_MATCH_UNTIL)
+    jmp MATCH_CF_NAME
+CF3_MATCH_UNTIL:
     brcs COMPILE_CHECK_AGAIN
-    rcall COMPILE_UNTIL
-    brcc CF_UNTIL_OK
-    jmp COMPILE_ABORT
-CF_UNTIL_OK:
-    jmp INTERPRET_NEXT
+    jmp COMPILE_UNTIL
 COMPILE_CHECK_AGAIN:
-    rcall IS_AGAIN
+    ldi r30, low(AGAIN_NAME*2)
+    ldi r31, high(AGAIN_NAME*2)
+    ldi r22, low(CF3_MATCH_AGAIN)
+    ldi r23, high(CF3_MATCH_AGAIN)
+    jmp MATCH_CF_NAME
+CF3_MATCH_AGAIN:
     brcs COMPILE_CHECK_WHILE
-    rcall COMPILE_AGAIN
-    brcc CF_AGAIN_OK
-    jmp COMPILE_ABORT
-CF_AGAIN_OK:
-    jmp INTERPRET_NEXT
+    jmp COMPILE_AGAIN
 COMPILE_CHECK_WHILE:
-    rcall IS_WHILE
+    ldi r30, low(WHILE_NAME*2)
+    ldi r31, high(WHILE_NAME*2)
+    ldi r22, low(CF3_MATCH_WHILE)
+    ldi r23, high(CF3_MATCH_WHILE)
+    jmp MATCH_CF_NAME
+CF3_MATCH_WHILE:
     brcs COMPILE_CHECK_REPEAT
-    rcall COMPILE_WHILE
-    brcc CF_WHILE_OK
-    jmp COMPILE_ABORT
-CF_WHILE_OK:
-    jmp INTERPRET_NEXT
+    jmp COMPILE_WHILE
 COMPILE_CHECK_REPEAT:
-    rcall IS_REPEAT
+    ldi r30, low(REPEAT_NAME*2)
+    ldi r31, high(REPEAT_NAME*2)
+    ldi r22, low(CF3_MATCH_REPEAT)
+    ldi r23, high(CF3_MATCH_REPEAT)
+    jmp MATCH_CF_NAME
+CF3_MATCH_REPEAT:
     brcs COMPILE_CHECK_DO
-    rcall COMPILE_REPEAT
-    brcc CF_REPEAT_OK
-    jmp COMPILE_ABORT
-CF_REPEAT_OK:
-    jmp INTERPRET_NEXT
+    jmp COMPILE_REPEAT
 COMPILE_CHECK_DO:
-    rcall IS_DO
+    ldi r30, low(DO_NAME*2)
+    ldi r31, high(DO_NAME*2)
+    ldi r22, low(CF3_MATCH_DO)
+    ldi r23, high(CF3_MATCH_DO)
+    jmp MATCH_CF_NAME
+CF3_MATCH_DO:
     brcs COMPILE_CHECK_QDO
-    rcall COMPILE_DO
-    brcc CF_DO_OK
-    jmp COMPILE_ABORT
-CF_DO_OK:
-    jmp INTERPRET_NEXT
+    jmp COMPILE_DO
 COMPILE_CHECK_QDO:
-    rcall IS_QDO
+    ldi r30, low(QDO_NAME*2)
+    ldi r31, high(QDO_NAME*2)
+    ldi r22, low(CF3_MATCH_QDO)
+    ldi r23, high(CF3_MATCH_QDO)
+    jmp MATCH_CF_NAME
+CF3_MATCH_QDO:
     brcs COMPILE_CHECK_LOOP
-    rcall COMPILE_QDO
-    brcc CF_QDO_OK
-    jmp COMPILE_ABORT
-CF_QDO_OK:
-    jmp INTERPRET_NEXT
+    jmp COMPILE_QDO
 COMPILE_CHECK_LOOP:
-    rcall IS_LOOP
+    ldi r30, low(LOOP_NAME*2)
+    ldi r31, high(LOOP_NAME*2)
+    ldi r22, low(CF3_MATCH_LOOP)
+    ldi r23, high(CF3_MATCH_LOOP)
+    jmp MATCH_CF_NAME
+CF3_MATCH_LOOP:
     brcs COMPILE_CHECK_PLUS_LOOP
-    rcall COMPILE_LOOP
-    brcc CF_LOOP_OK
-    jmp COMPILE_ABORT
-CF_LOOP_OK:
-    jmp INTERPRET_NEXT
+    jmp COMPILE_LOOP
 COMPILE_CHECK_PLUS_LOOP:
-    rcall IS_PLUS_LOOP
+    ldi r30, low(PLUS_LOOP_NAME*2)
+    ldi r31, high(PLUS_LOOP_NAME*2)
+    ldi r22, low(CF3_MATCH_PLUS_LOOP)
+    ldi r23, high(CF3_MATCH_PLUS_LOOP)
+    jmp MATCH_CF_NAME
+CF3_MATCH_PLUS_LOOP:
     brcs COMPILE_CHECK_LEAVE
-    rcall COMPILE_PLUS_LOOP
-    brcc CF_PLUS_LOOP_OK
-    jmp COMPILE_ABORT
-CF_PLUS_LOOP_OK:
-    jmp INTERPRET_NEXT
+    jmp COMPILE_PLUS_LOOP
 COMPILE_CHECK_LEAVE:
-    rcall IS_LEAVE
+    ldi r30, low(LEAVE_NAME*2)
+    ldi r31, high(LEAVE_NAME*2)
+    ldi r22, low(CF3_MATCH_LEAVE)
+    ldi r23, high(CF3_MATCH_LEAVE)
+    jmp MATCH_CF_NAME
+CF3_MATCH_LEAVE:
     brcs COMPILE_REGULAR
-    rcall COMPILE_LEAVE
-    brcc CF_LEAVE_OK
-    jmp COMPILE_ABORT
-CF_LEAVE_OK:
-    jmp INTERPRET_NEXT
+    jmp COMPILE_LEAVE
 COMPILE_REGULAR:
-    rcall IS_SEMICOLON
-    brcs COMPILE_WORD
+    lds r18, token_len
+    cpi r18, 1
+    breq CF_SAFE_SEMI_LEN
+    jmp COMPILE_WORD
+CF_SAFE_SEMI_LEN:
+    lds r18, token
+    cpi r18, ';'
+    breq CF_SAFE_SEMI_TOKEN
+    jmp COMPILE_WORD
+CF_SAFE_SEMI_TOKEN:
+    lds r18, compile_old_y
+    lds r19, compile_old_y+1
+    cp YL, r18
+    cpc YH, r19
+    breq CF_SAFE_END_DEPTH
+    jmp COMPILE_ABORT
+CF_SAFE_END_DEPTH:
+    lds r18, compile_loop_depth
+    tst r18
+    breq CF_SAFE_END_OK
+    jmp COMPILE_ABORT
+CF_SAFE_END_OK:
     ldi r24, low(XT_EXIT)
     ldi r25, high(XT_EXIT)
-    rcall RAM_COMPILE_XT
-    brcs COMPILE_ABORT
-    clr r18
-    sts compile_mode, r18
-    sts compile_loop_depth, r18
-    rjmp INTERPRET_NEXT
+    ldi r22, low(COMPILE_END_DONE)
+    ldi r23, high(COMPILE_END_DONE)
+    jmp RAM_COMPILE_XT_CONT
+COMPILE_END_DONE:
+    brcc CS_SAFE_3
+    jmp COMPILE_ABORT
+CS_SAFE_3:
+    sts compile_mode, ZERO
+    sts compile_loop_depth, ZERO
+    jmp INTERPRET_NEXT
 COMPILE_WORD:
-    rcall FIND_WORD
+    ldi r20, low(COMPILE_LOOKUP_DONE)
+    ldi r21, high(COMPILE_LOOKUP_DONE)
+    jmp FIND_WORD
+COMPILE_LOOKUP_DONE:
     brcs COMPILE_NUMBER
-    rcall RAM_COMPILE_XT
-    brcs COMPILE_ABORT
-    rjmp INTERPRET_NEXT
+    ldi r22, low(COMPILE_CELL_DONE)
+    ldi r23, high(COMPILE_CELL_DONE)
+    jmp RAM_COMPILE_XT_CONT
+COMPILE_CELL_DONE:
+    brcc CS_SAFE_4
+    jmp COMPILE_ABORT
+CS_SAFE_4:
+    jmp INTERPRET_NEXT
 COMPILE_NUMBER:
-    rcall PARSE_NUMBER
-    brcs COMPILE_ABORT
-    ; Save literal value across compilation of XT_LIT.
-    push r24
-    push r25
+    ldi r22, low(COMPILE_NUMBER_DONE)
+    ldi r23, high(COMPILE_NUMBER_DONE)
+    jmp PARSE_NUMBER
+COMPILE_NUMBER_DONE:
+    brcc CS_SAFE_5
+    jmp COMPILE_ABORT
+CS_SAFE_5:
+    ; Cell writer preserves r14:r15 and r22:r23.
+    movw r14, r24
     ldi r24, low(LIT_RUNTIME)
     ldi r25, high(LIT_RUNTIME)
-    rcall RAM_COMPILE_XT
-    brcs COMPILE_LIT_FAIL
-    pop r25
-    pop r24
-    rcall RAM_COMPILE_XT
-    brcs COMPILE_ABORT
-    rjmp INTERPRET_NEXT
-COMPILE_LIT_FAIL:
-    pop r25
-    pop r24
+    ldi r22, low(COMPILE_LITERAL_DONE)
+    ldi r23, high(COMPILE_LITERAL_DONE)
+    jmp RAM_COMPILE_XT_CONT
+COMPILE_LITERAL_DONE:
+    brcc COMPILE_LITERAL_VALUE
+    jmp COMPILE_ABORT
+COMPILE_LITERAL_VALUE:
+    movw r24, r14
+    ldi r22, low(COMPILE_CELL_DONE)
+    ldi r23, high(COMPILE_CELL_DONE)
+    jmp RAM_COMPILE_XT_CONT
 COMPILE_ABORT:
+    ldi ZL, low(COMPILE_ABORT_RESTORED)
+    ldi ZH, high(COMPILE_ABORT_RESTORED)
+    movw r12, ZL
+    jmp COMPILE_ROLLBACK
+COMPILE_ABORT_RESTORED:
+    ; A failure on the terminating semicolon needs no further discard.
+    lds r18, token_len
+    cpi r18, 1
+    brne COMPILE_ABORT_DISCARD
+    lds r18, token
+    cpi r18, ';'
+    breq COMPILE_ABORT_REPORT
+COMPILE_ABORT_DISCARD:
+    ldi r18, 1
+    sts compile_discard, r18
+COMPILE_ABORT_REPORT:
+    jmp DEFINER_COMPILE_ERROR
+
+COMPILE_ROLLBACK:
+    lds YL, compile_old_y
+    lds YH, compile_old_y+1
     ; Roll back unfinished unified dictionary definition.
     lds r18, compile_old_here
     sts ram_here, r18
@@ -1443,103 +1399,58 @@ COMPILE_ABORT:
     clr r18
     sts compile_mode, r18
     sts compile_loop_depth, r18
-    ; Compilation failed: report once, discard remaining tokens on this line.
-    ; Do not interpret unfinished definition tokens after rollback.
-    ldi ZL, low(MSG_UNKNOWN*2)
-    ldi ZH, high(MSG_UNKNOWN*2)
-    rcall PRINT_FLASH
+    movw ZL, r12
+    ijmp
+
+; Discard tokens across lines, including quoted strings, until a real ;.
+DISCARD_TOKEN:
+    lds r18, token_len
+    cpi r18, 1
+    brne DISCARD_CHECK_QUOTE
+    lds r18, token
+    cpi r18, ';'
+    brne DISCARD_CONTINUE
+    sts compile_discard, ZERO
+    jmp INTERPRET_NEXT
+DISCARD_CHECK_QUOTE:
+    cpi r18, 2
+    brne DISCARD_CONTINUE
+    lds r18, token+1
+    cpi r18, '"'
+    brne DISCARD_CONTINUE
+    lds r18, token
+    cpi r18, '.'
+    breq DISCARD_QUOTE
+    cpi r18, 'S'
+    brne DISCARD_CONTINUE
+DISCARD_QUOTE:
+    ldi r22, low(DISCARD_PARSED)
+    ldi r23, high(DISCARD_PARSED)
+    jmp DQ_PARSE
+DISCARD_PARSED:
+    brcc DISCARD_CONTINUE
     jmp INTERPRET_DONE
+DISCARD_CONTINUE:
+    jmp INTERPRET_NEXT
 INTERPRET_UNKNOWN:
     ; Preserve existing handling of unknown interpret-mode tokens.
     ldi ZL, low(MSG_UNKNOWN*2)
     ldi ZH, high(MSG_UNKNOWN*2)
-    rcall PRINT_FLASH
-    rjmp INTERPRET_NEXT
+    ldi r24, low(INTERPRET_NEXT)
+    ldi r25, high(INTERPRET_NEXT)
+    jmp RADIO_ERROR_BURST
 INTERPRET_DONE:
-    ret
-
-; C=0 only for the single-character token ':'
-IS_COLON:
-    lds r18, token_len
-    cpi r18, 1
-    brne NOT_COLON
-    lds r18, token
-    cpi r18, ':'
-    brne NOT_COLON
-    clc
-    ret
-NOT_COLON:
-    sec
-    ret
-IS_SEMICOLON:
-    lds r18, token_len
-    cpi r18, 1
-    brne NOT_SEMICOLON
-    lds r18, token
-    cpi r18, ';'
-    brne NOT_SEMICOLON
-    clc
-    ret
-NOT_SEMICOLON:
-    sec
-    ret
+    lds temp, autostart_active
+    tst temp
+    breq INTERPRET_DONE_RF
+    jmp AUTOSTART_DONE
+INTERPRET_DONE_RF:
+    jmp KEY_INTERPRET_RESUME
 
 ; Control-flow compilation uses the ordinary Forth DATA stack.
 ; Forward-branch placeholders are SRAM byte addresses. Runtime branch
 ; operands contain mirrored Flash BYTE addresses (SRAM address * 2).
 ; A balanced IF/ELSE/THEN must leave the compilation stack unchanged.
-IS_IF:
-    ldi ZL, low(IF_NAME*2)
-    ldi ZH, high(IF_NAME*2)
-    rjmp MATCH_CF_NAME
-IS_ELSE:
-    ldi ZL, low(ELSE_NAME*2)
-    ldi ZH, high(ELSE_NAME*2)
-    rjmp MATCH_CF_NAME
-IS_THEN:
-    ldi ZL, low(THEN_NAME*2)
-    ldi ZH, high(THEN_NAME*2)
-    rjmp MATCH_CF_NAME
-IS_BEGIN:
-    ldi ZL, low(BEGIN_NAME*2)
-    ldi ZH, high(BEGIN_NAME*2)
-    rjmp MATCH_CF_NAME
-IS_UNTIL:
-    ldi ZL, low(UNTIL_NAME*2)
-    ldi ZH, high(UNTIL_NAME*2)
-    rjmp MATCH_CF_NAME
-IS_AGAIN:
-    ldi ZL, low(AGAIN_NAME*2)
-    ldi ZH, high(AGAIN_NAME*2)
-    rjmp MATCH_CF_NAME
-IS_WHILE:
-    ldi ZL, low(WHILE_NAME*2)
-    ldi ZH, high(WHILE_NAME*2)
-    rjmp MATCH_CF_NAME
-IS_REPEAT:
-    ldi ZL, low(REPEAT_NAME*2)
-    ldi ZH, high(REPEAT_NAME*2)
-    rjmp MATCH_CF_NAME
-IS_DO:
-    ldi ZL, low(DO_NAME*2)
-    ldi ZH, high(DO_NAME*2)
-    rjmp MATCH_CF_NAME
-IS_QDO:
-    ldi ZL, low(QDO_NAME*2)
-    ldi ZH, high(QDO_NAME*2)
-    rjmp MATCH_CF_NAME
-IS_LEAVE:
-    ldi ZL, low(LEAVE_NAME*2)
-    ldi ZH, high(LEAVE_NAME*2)
-    rjmp MATCH_CF_NAME
-IS_PLUS_LOOP:
-    ldi ZL, low(PLUS_LOOP_NAME*2)
-    ldi ZH, high(PLUS_LOOP_NAME*2)
-    rjmp MATCH_CF_NAME
-IS_LOOP:
-    ldi ZL, low(LOOP_NAME*2)
-    ldi ZH, high(LOOP_NAME*2)
-    rjmp MATCH_CF_NAME
 MATCH_CF_NAME:
     lpm r20, Z+
     lds r21, token_len
@@ -1558,10 +1469,12 @@ CF_MATCH_LOOP:
     rjmp CF_MATCH_LOOP
 CF_MATCHED:
     clc
-    ret
+    rjmp CF_MATCH_RETURN
 CF_NO_MATCH:
     sec
-    ret
+CF_MATCH_RETURN:
+    movw ZL, r22
+    ijmp
 IF_NAME: .db 2, "IF", 0
 ELSE_NAME: .db 4, "ELSE", 0
 THEN_NAME: .db 4, "THEN", 0
@@ -1576,497 +1489,636 @@ LOOP_NAME: .db 4, "LOOP", 0
 PLUS_LOOP_NAME: .db 5, "+LOOP", 0
 LEAVE_NAME: .db 5, "LEAVE"
 
-; Append branch XT then a zero operand. Return placeholder address in r25:r24.
-CF_EMIT_BRANCH:
-    rcall RAM_COMPILE_XT
-    brcs CF_EMIT_FAIL
-    lds r22, ram_thread_here
-    lds r23, ram_thread_here+1
-    clr r24
-    clr r25
-    rcall RAM_COMPILE_XT
-    brcs CF_EMIT_FAIL
-    movw r24, r22
-    clc
-    ret
-CF_EMIT_FAIL:
-    sec
-    ret
-
-; r25:r24 is a branch placeholder in SRAM. Patch with the Flash
-; BYTE address used by NEXT, including the 328 trampoline translation.
+; Control compiler: direct data-stack access; r14:r15 and r16:r17 scratch.
+; 328P SRAM addresses fit in 12 bits: ANDI 0x0F alone removes the tag.
+; Cell writer preserves these pairs. No hardware-stack continuations.
 CF_PATCH:
     movw XL, r24
-.if TARGET_MCU == 328
-    ; Dictionary base/end are 0x0600/0x0800 for this target.
     cpi XH, high(RAM_DICT_BASE)
-    brlo CF_PATCH_FAIL
+    brlo CF3_HELP_FAIL
     cpi XH, high(RAM_DICT_END)
-    brsh CF_PATCH_FAIL
-.else
-    ; Preserve the hardware-tested Nano Every bounds check verbatim.
-    cpi XH, 0x30
-    brlo CF_PATCH_FAIL
-    cpi XH, high(RAM_DICT_END)
-    brsh CF_PATCH_FAIL
-.endif
+    brsh CF3_HELP_FAIL
     lds r24, ram_thread_here
     lds r25, ram_thread_here+1
-.if TARGET_MCU == 328
-    ; SRAM byte address -> trampoline Flash WORD address.
-    subi r24, low(-RAM_XT_OFFSET)
-    sbci r25, high(-RAM_XT_OFFSET)
-.endif
     lsl r24
     rol r25
     st X+, r24
     st X, r25
     clc
-    ret
-CF_PATCH_FAIL:
+    movw ZL, r22
+    ijmp
+CF_COMPILE_DEST:
+    cpi r25, high(RAM_DICT_BASE)
+    brlo CF3_HELP_FAIL
+    cpi r25, high(RAM_DICT_END)
+    brsh CF3_HELP_FAIL
+    lsl r24
+    rol r25
+    jmp RAM_COMPILE_XT_CONT
+CF3_HELP_FAIL:
     sec
-    ret
-
+    movw ZL, r22
+    ijmp
 COMPILE_IF:
     ldi r24, low(XT_0BRANCH)
     ldi r25, high(XT_0BRANCH)
-    rcall CF_EMIT_BRANCH
-    brcs CF_IF_FAIL
-    rcall PUSH_CELL
-CF_IF_FAIL:
-    ret
-
+    ldi r22, low(CF3_RESUME_1)
+    ldi r23, high(CF3_RESUME_1)
+    jmp RAM_COMPILE_XT_CONT
+CF3_RESUME_1:
+    brcc CF3_OK_2
+    jmp COMPILE_ABORT
+CF3_OK_2:
+    lds r14, ram_thread_here
+    lds r15, ram_thread_here+1
+    clr r24
+    clr r25
+    ldi r22, low(CF3_RESUME_3)
+    ldi r23, high(CF3_RESUME_3)
+    jmp RAM_COMPILE_XT_CONT
+CF3_RESUME_3:
+    brcc CF3_OK_4
+    jmp COMPILE_ABORT
+CF3_OK_4:
+    movw r24, r14
+    cpi YH, high(data_stack+256)
+    brlo CF3_OK_5
+    jmp COMPILE_ABORT
+CF3_OK_5:
+    andi r25, 0x0F
+    ori r25, 0x40
+    st Y+, r24
+    st Y+, r25
+    jmp INTERPRET_NEXT
 COMPILE_ELSE:
-    ; Do not consume orig1 until the new branch has been emitted.
-    lds r18, stack_depth
-    tst r18
-    breq CF_ELSE_FAIL
+    lds r18, compile_old_y
+    lds r19, compile_old_y+1
+    subi r18, low(-2)
+    sbci r19, high(-2)
+    cp YL, r18
+    cpc YH, r19
+    brsh CF3_OK_6
+    jmp COMPILE_ABORT
+CF3_OK_6:
+    movw XL, YL
+    sbiw XL, 1
+    ld r18, X
+    andi r18, 0xF0
+    cpi r18, 0x40
+    breq CF3_OK_6_TYPE_OK
+    jmp COMPILE_ABORT
+CF3_OK_6_TYPE_OK:
     ldi r24, low(XT_BRANCH)
     ldi r25, high(XT_BRANCH)
-    rcall CF_EMIT_BRANCH
-    brcs CF_ELSE_FAIL
-    ; Temporarily save orig2 on hardware stack, not Forth return stack.
-    push r24
-    push r25
-    rcall POP_CELL
-    rcall CF_PATCH
-    pop r25
-    pop r24
-    brcs CF_ELSE_FAIL
-    rcall PUSH_CELL
-    ret
-CF_ELSE_FAIL:
-    sec
-    ret
-
+    ldi r22, low(CF3_RESUME_7)
+    ldi r23, high(CF3_RESUME_7)
+    jmp RAM_COMPILE_XT_CONT
+CF3_RESUME_7:
+    brcc CF3_OK_8
+    jmp COMPILE_ABORT
+CF3_OK_8:
+    lds r14, ram_thread_here
+    lds r15, ram_thread_here+1
+    clr r24
+    clr r25
+    ldi r22, low(CF3_RESUME_9)
+    ldi r23, high(CF3_RESUME_9)
+    jmp RAM_COMPILE_XT_CONT
+CF3_RESUME_9:
+    brcc CF3_OK_10
+    jmp COMPILE_ABORT
+CF3_OK_10:
+    movw r24, r14
+    ld r25, -Y
+    mov r18, r25
+    andi r18, 0x0F
+    mov r25, r18
+    ld r24, -Y
+    ldi r22, low(CF3_RESUME_11)
+    ldi r23, high(CF3_RESUME_11)
+    jmp CF_PATCH
+CF3_RESUME_11:
+    brcc CF3_OK_12
+    jmp COMPILE_ABORT
+CF3_OK_12:
+    movw r24, r14
+    cpi YH, high(data_stack+256)
+    brlo CF3_OK_13
+    jmp COMPILE_ABORT
+CF3_OK_13:
+    andi r25, 0x0F
+    ori r25, 0x50
+    st Y+, r24
+    st Y+, r25
+    jmp INTERPRET_NEXT
 COMPILE_THEN:
-    rcall POP_CELL
-    brcs CF_THEN_FAIL
-    rcall CF_PATCH
-CF_THEN_FAIL:
-    ret
-
-; BEGIN ( -- dest ): save SRAM dictionary byte address of next token.
+    lds r18, compile_old_y
+    lds r19, compile_old_y+1
+    subi r18, low(-2)
+    sbci r19, high(-2)
+    cp YL, r18
+    cpc YH, r19
+    brsh CF3_OK_14
+    jmp COMPILE_ABORT
+CF3_OK_14:
+    movw XL, YL
+    sbiw XL, 1
+    ld r18, X
+    andi r18, 0xF0
+    cpi r18, 0x40
+    breq CF3_OK_14_TYPE_OK
+    cpi r18, 0x50
+    breq CF3_OK_14_TYPE_OK
+    jmp COMPILE_ABORT
+CF3_OK_14_TYPE_OK:
+    ld r25, -Y
+    mov r18, r25
+    andi r18, 0x0F
+    mov r25, r18
+    ld r24, -Y
+    ldi r22, low(CF3_RESUME_15)
+    ldi r23, high(CF3_RESUME_15)
+    jmp CF_PATCH
+CF3_RESUME_15:
+    brcc CF3_OK_16
+    jmp COMPILE_ABORT
+CF3_OK_16:
+    jmp INTERPRET_NEXT
 COMPILE_BEGIN:
     lds r24, ram_thread_here
     lds r25, ram_thread_here+1
-    rcall PUSH_CELL
-    ret
-
-; UNTIL ( dest -- ): append 0BRANCH and mirrored Flash BYTE target.
-; If runtime flag is zero, branch back to BEGIN; otherwise continue.
+    cpi YH, high(data_stack+256)
+    brlo CF3_OK_17
+    jmp COMPILE_ABORT
+CF3_OK_17:
+    andi r25, 0x0F
+    ori r25, 0x60
+    st Y+, r24
+    st Y+, r25
+    jmp INTERPRET_NEXT
 COMPILE_UNTIL:
-    lds r18, stack_depth
-    tst r18
-    brne CF_UNTIL_HAS_DEST
-    jmp CF_LOOP_FAIL
-CF_UNTIL_HAS_DEST:
-    rcall POP_CELL
-    ; Keep destination safe across dictionary writes.
-    push r24
-    push r25
+    lds r18, compile_old_y
+    lds r19, compile_old_y+1
+    subi r18, low(-2)
+    sbci r19, high(-2)
+    cp YL, r18
+    cpc YH, r19
+    brsh CF3_OK_18
+    jmp COMPILE_ABORT
+CF3_OK_18:
+    movw XL, YL
+    sbiw XL, 1
+    ld r18, X
+    andi r18, 0xF0
+    cpi r18, 0x60
+    breq CF3_OK_18_TYPE_OK
+    jmp COMPILE_ABORT
+CF3_OK_18_TYPE_OK:
+    ld r15, -Y
+    mov r18, r15
+    andi r18, 0x0F
+    mov r15, r18
+    ld r14, -Y
     ldi r24, low(XT_0BRANCH)
     ldi r25, high(XT_0BRANCH)
-    rcall RAM_COMPILE_XT
-    brcs CF_UNTIL_DROP
-    pop r25
-    pop r24
-    rjmp CF_COMPILE_DEST
-CF_UNTIL_DROP:
-    pop r25
-    pop r24
-    sec
-    ret
-
-; AGAIN ( dest -- ): append BRANCH and mirrored Flash BYTE target.
+    ldi r22, low(CF3_RESUME_19)
+    ldi r23, high(CF3_RESUME_19)
+    jmp RAM_COMPILE_XT_CONT
+CF3_RESUME_19:
+    brcc CF3_OK_20
+    jmp COMPILE_ABORT
+CF3_OK_20:
+    movw r24, r14
+    ldi r22, low(CF3_RESUME_21)
+    ldi r23, high(CF3_RESUME_21)
+    jmp CF_COMPILE_DEST
+CF3_RESUME_21:
+    brcc CF3_OK_22
+    jmp COMPILE_ABORT
+CF3_OK_22:
+    jmp INTERPRET_NEXT
 COMPILE_AGAIN:
-    lds r18, stack_depth
-    tst r18
-    brne CF_AGAIN_HAS_DEST
-    jmp CF_LOOP_FAIL
-CF_AGAIN_HAS_DEST:
-    rcall POP_CELL
-    push r24
-    push r25
+    lds r18, compile_old_y
+    lds r19, compile_old_y+1
+    subi r18, low(-2)
+    sbci r19, high(-2)
+    cp YL, r18
+    cpc YH, r19
+    brsh CF3_OK_23
+    jmp COMPILE_ABORT
+CF3_OK_23:
+    movw XL, YL
+    sbiw XL, 1
+    ld r18, X
+    andi r18, 0xF0
+    cpi r18, 0x60
+    breq CF3_OK_23_TYPE_OK
+    jmp COMPILE_ABORT
+CF3_OK_23_TYPE_OK:
+    ld r15, -Y
+    mov r18, r15
+    andi r18, 0x0F
+    mov r15, r18
+    ld r14, -Y
     ldi r24, low(XT_BRANCH)
     ldi r25, high(XT_BRANCH)
-    rcall RAM_COMPILE_XT
-    brcs CF_AGAIN_DROP
-    pop r25
-    pop r24
-    rjmp CF_COMPILE_DEST
-CF_AGAIN_DROP:
-    pop r25
-    pop r24
-    sec
-    ret
-
-; WHILE ( dest -- orig dest )
-; Emit conditional forward branch and retain BEGIN destination on top.
-; Uses the Forth data stack for both control-flow addresses.
+    ldi r22, low(CF3_RESUME_24)
+    ldi r23, high(CF3_RESUME_24)
+    jmp RAM_COMPILE_XT_CONT
+CF3_RESUME_24:
+    brcc CF3_OK_25
+    jmp COMPILE_ABORT
+CF3_OK_25:
+    movw r24, r14
+    ldi r22, low(CF3_RESUME_26)
+    ldi r23, high(CF3_RESUME_26)
+    jmp CF_COMPILE_DEST
+CF3_RESUME_26:
+    brcc CF3_OK_27
+    jmp COMPILE_ABORT
+CF3_OK_27:
+    jmp INTERPRET_NEXT
 COMPILE_WHILE:
-    lds r18, stack_depth
-    tst r18
-    breq CF_WHILE_FAIL
-    rcall POP_CELL
-    push r24                 ; preserve BEGIN destination on hardware stack
-    push r25
+    lds r18, compile_old_y
+    lds r19, compile_old_y+1
+    subi r18, low(-2)
+    sbci r19, high(-2)
+    cp YL, r18
+    cpc YH, r19
+    brsh CF3_OK_28
+    jmp COMPILE_ABORT
+CF3_OK_28:
+    movw XL, YL
+    sbiw XL, 1
+    ld r18, X
+    andi r18, 0xF0
+    cpi r18, 0x60
+    breq CF3_OK_28_TYPE_OK
+    jmp COMPILE_ABORT
+CF3_OK_28_TYPE_OK:
+    ld r17, -Y
+    ld r16, -Y
     ldi r24, low(XT_0BRANCH)
     ldi r25, high(XT_0BRANCH)
-    rcall CF_EMIT_BRANCH     ; r25:r24 = forward operand placeholder
-    brcs CF_WHILE_DROP
-    rcall PUSH_CELL          ; orig
-    brcs CF_WHILE_DROP
-    pop r25
-    pop r24
-    rcall PUSH_CELL          ; dest (on top)
-    ret
-CF_WHILE_DROP:
-    pop r25
-    pop r24
-CF_WHILE_FAIL:
-    sec
-    ret
-
-; REPEAT ( orig dest -- )
-; Append unconditional backward branch, then resolve WHILE's forward exit.
+    ldi r22, low(CF3_RESUME_29)
+    ldi r23, high(CF3_RESUME_29)
+    jmp RAM_COMPILE_XT_CONT
+CF3_RESUME_29:
+    brcc CF3_OK_30
+    jmp COMPILE_ABORT
+CF3_OK_30:
+    lds r14, ram_thread_here
+    lds r15, ram_thread_here+1
+    clr r24
+    clr r25
+    ldi r22, low(CF3_RESUME_31)
+    ldi r23, high(CF3_RESUME_31)
+    jmp RAM_COMPILE_XT_CONT
+CF3_RESUME_31:
+    brcc CF3_OK_32
+    jmp COMPILE_ABORT
+CF3_OK_32:
+    movw r24, r14
+    cpi YH, high(data_stack+256)
+    brlo CF3_OK_33
+    jmp COMPILE_ABORT
+CF3_OK_33:
+    andi r25, 0x0F
+    ori r25, 0x70
+    st Y+, r24
+    st Y+, r25
+    movw r24, r16
+    cpi YH, high(data_stack+256)
+    brlo CF3_OK_34
+    jmp COMPILE_ABORT
+CF3_OK_34:
+    st Y+, r24
+    st Y+, r25
+    jmp INTERPRET_NEXT
 COMPILE_REPEAT:
-    lds r18, stack_depth
-    cpi r18, 2
-    brlo CF_REPEAT_FAIL
-    rcall POP_CELL           ; dest
-    push r24
-    push r25
-    rcall POP_CELL           ; orig
-    push r24
-    push r25
+    lds r18, compile_old_y
+    lds r19, compile_old_y+1
+    subi r18, low(-4)
+    sbci r19, high(-4)
+    cp YL, r18
+    cpc YH, r19
+    brsh CF3_OK_35
+    jmp COMPILE_ABORT
+CF3_OK_35:
+    movw XL, YL
+    sbiw XL, 1
+    ld r18, X
+    andi r18, 0xF0
+    cpi r18, 0x60
+    breq CF3_OK_35_TYPE_OK
+    jmp COMPILE_ABORT
+CF3_OK_35_TYPE_OK:
+    movw XL, YL
+    sbiw XL, 3
+    ld r18, X
+    andi r18, 0xF0
+    cpi r18, 0x70
+    breq CF3_OK_35_TYPE_OK_TYPE_OK
+    jmp COMPILE_ABORT
+CF3_OK_35_TYPE_OK_TYPE_OK:
+    ld r15, -Y
+    mov r18, r15
+    andi r18, 0x0F
+    mov r15, r18
+    ld r14, -Y
+    ld r17, -Y
+    andi r17, 0x0F
+    ld r16, -Y
     ldi r24, low(XT_BRANCH)
     ldi r25, high(XT_BRANCH)
-    rcall RAM_COMPILE_XT
-    brcs CF_REPEAT_DROP
-    ; Compile mirrored Flash byte address of BEGIN.
-    pop r25                  ; orig high (top saved control-flow cell)
-    pop r24                  ; orig low
-    pop r23                  ; dest high (BEGIN address)
-    pop r22                  ; dest low
-    push r24                 ; save orig again for forward patch
-    push r25
-    movw r24, r22
-    rcall CF_COMPILE_DEST
-    brcs CF_REPEAT_PATCH_DROP
-    pop r25
-    pop r24
-    rcall CF_PATCH          ; forward exit targets instruction after BRANCH
-    ret
-CF_REPEAT_PATCH_DROP:
-    pop r25
-    pop r24
-    sec
-    ret
-CF_REPEAT_DROP:
-    pop r25
-    pop r24
-    pop r25
-    pop r24
-CF_REPEAT_FAIL:
-    sec
-    ret
-
- ; Counted-loop compile-time control frame on ordinary Forth data stack:
-; ( orig-or-zero dest leave-head ). leave-head is a singly linked chain of
-; branch operand addresses in RAM; zero terminates the chain.
-; Each LEAVE compiles UNLOOP BRANCH, and stores the previous chain head
-; in its own forward-branch operand until LOOP/+LOOP resolves all exits.
+    ldi r22, low(CF3_RESUME_36)
+    ldi r23, high(CF3_RESUME_36)
+    jmp RAM_COMPILE_XT_CONT
+CF3_RESUME_36:
+    brcc CF3_OK_37
+    jmp COMPILE_ABORT
+CF3_OK_37:
+    movw r24, r14
+    ldi r22, low(CF3_RESUME_38)
+    ldi r23, high(CF3_RESUME_38)
+    jmp CF_COMPILE_DEST
+CF3_RESUME_38:
+    brcc CF3_OK_39
+    jmp COMPILE_ABORT
+CF3_OK_39:
+    movw r24, r16
+    ldi r22, low(CF3_RESUME_40)
+    ldi r23, high(CF3_RESUME_40)
+    jmp CF_PATCH
+CF3_RESUME_40:
+    brcc CF3_OK_41
+    jmp COMPILE_ABORT
+CF3_OK_41:
+    jmp INTERPRET_NEXT
 COMPILE_DO:
     clr r24
     clr r25
-    rcall PUSH_CELL
-    brcs CF_DO_FAIL
+    cpi YH, high(data_stack+256)
+    brlo CF3_OK_42
+    jmp COMPILE_ABORT
+CF3_OK_42:
+    st Y+, r24
+    st Y+, r25
     ldi r24, low(XT_DO_RUNTIME)
     ldi r25, high(XT_DO_RUNTIME)
-    rcall RAM_COMPILE_XT
-    brcs CF_DO_FAIL
-    rjmp CF_LOOP_BODY_START
-
+    ldi r22, low(CF3_RESUME_43)
+    ldi r23, high(CF3_RESUME_43)
+    jmp RAM_COMPILE_XT_CONT
+CF3_RESUME_43:
+    brcc CF3_OK_44
+    jmp COMPILE_ABORT
+CF3_OK_44:
+    jmp CF_LOOP_BODY_START
 COMPILE_QDO:
     ldi r24, low(XT_QDO_RUNTIME)
     ldi r25, high(XT_QDO_RUNTIME)
-    rcall CF_EMIT_BRANCH
-    brcs CF_DO_FAIL
-    rcall PUSH_CELL
-    brcs CF_DO_FAIL
+    ldi r22, low(CF3_RESUME_45)
+    ldi r23, high(CF3_RESUME_45)
+    jmp RAM_COMPILE_XT_CONT
+CF3_RESUME_45:
+    brcc CF3_OK_46
+    jmp COMPILE_ABORT
+CF3_OK_46:
+    lds r14, ram_thread_here
+    lds r15, ram_thread_here+1
+    clr r24
+    clr r25
+    ldi r22, low(CF3_RESUME_47)
+    ldi r23, high(CF3_RESUME_47)
+    jmp RAM_COMPILE_XT_CONT
+CF3_RESUME_47:
+    brcc CF3_OK_48
+    jmp COMPILE_ABORT
+CF3_OK_48:
+    movw r24, r14
+    cpi YH, high(data_stack+256)
+    brlo CF3_OK_49
+    jmp COMPILE_ABORT
+CF3_OK_49:
+    st Y+, r24
+    st Y+, r25
 CF_LOOP_BODY_START:
     lds r24, ram_thread_here
     lds r25, ram_thread_here+1
-    rcall PUSH_CELL
-    brcs CF_DO_FAIL
+    cpi YH, high(data_stack+256)
+    brlo CF3_OK_50
+    jmp COMPILE_ABORT
+CF3_OK_50:
+    st Y+, r24
+    st Y+, r25
     clr r24
     clr r25
-    rcall PUSH_CELL             ; initial empty LEAVE chain
-    brcs CF_DO_FAIL
-    ; Save the location of this loop's head cell. IF/THEN may add
-    ; control-flow cells above it, so LEAVE must not POP the top cell.
+    cpi YH, high(data_stack+256)
+    brlo CF3_OK_51
+    jmp COMPILE_ABORT
+CF3_OK_51:
+    st Y+, r24
+    st Y+, r25
     lds r18, compile_loop_depth
     cpi r18, 8
-    brsh CF_DO_FAIL
-    ldi XL, low(compile_loop_heads)
-    ldi XH, high(compile_loop_heads)
+    brlo CF3_OK_52
+    jmp COMPILE_ABORT
+CF3_OK_52:
+    ldi r26, low(compile_loop_heads)
+    ldi r27, high(compile_loop_heads)
     lsl r18
     add XL, r18
-    clr r19
-    adc XH, r19
+    adc XH, ZERO
     movw r24, YL
-    sbiw r24, 2               ; PUSH_CELL advanced Y past head cell
+    sbiw r24, 2
     st X+, r24
     st X, r25
     lds r18, compile_loop_depth
     inc r18
     sts compile_loop_depth, r18
-    clc
-    ret
-CF_DO_FAIL:
-    sec
-    ret
-
-; LEAVE: append UNLOOP and an unconditional forward branch.
-; The compile-time LEAVE chain is held in the loop's control frame.
+    jmp INTERPRET_NEXT
 COMPILE_LEAVE:
     lds r18, compile_loop_depth
     tst r18
-    breq CF_LEAVE_NO_FRAME
+    brne CF3_OK_53
+    jmp COMPILE_ABORT
+CF3_OK_53:
+    dec r18
+    lsl r18
+    ldi r26, low(compile_loop_heads)
+    ldi r27, high(compile_loop_heads)
+    add XL, r18
+    adc XH, ZERO
+    ld r16, X+
+    ld r17, X
+    ldi r24, low(XT_UNLOOP)
+    ldi r25, high(XT_UNLOOP)
+    ldi r22, low(CF3_RESUME_54)
+    ldi r23, high(CF3_RESUME_54)
+    jmp RAM_COMPILE_XT_CONT
+CF3_RESUME_54:
+    brcc CF3_OK_55
+    jmp COMPILE_ABORT
+CF3_OK_55:
+    ldi r24, low(XT_BRANCH)
+    ldi r25, high(XT_BRANCH)
+    ldi r22, low(CF3_RESUME_56)
+    ldi r23, high(CF3_RESUME_56)
+    jmp RAM_COMPILE_XT_CONT
+CF3_RESUME_56:
+    brcc CF3_OK_57
+    jmp COMPILE_ABORT
+CF3_OK_57:
+    lds r14, ram_thread_here
+    lds r15, ram_thread_here+1
+    clr r24
+    clr r25
+    ldi r22, low(CF3_RESUME_58)
+    ldi r23, high(CF3_RESUME_58)
+    jmp RAM_COMPILE_XT_CONT
+CF3_RESUME_58:
+    brcc CF3_OK_59
+    jmp COMPILE_ABORT
+CF3_OK_59:
+    movw r24, r14
+    movw XL, r16
+    ld r18, X+
+    ld r19, X
+    movw XL, r24
+    st X+, r18
+    st X, r19
+    movw XL, r16
+    st X+, r24
+    st X, r25
+    jmp INTERPRET_NEXT
+COMPILE_LOOP:
+    ldi r24, low(XT_LOOP_RUNTIME)
+    ldi r25, high(XT_LOOP_RUNTIME)
+    rjmp CF_COMPILE_COUNTED_LOOP
+COMPILE_PLUS_LOOP:
+    ldi r24, low(XT_PLUS_LOOP_RUNTIME)
+    ldi r25, high(XT_PLUS_LOOP_RUNTIME)
+CF_COMPILE_COUNTED_LOOP:
+    lds r18, compile_old_y
+    lds r19, compile_old_y+1
+    subi r18, low(-6)
+    sbci r19, high(-6)
+    cp YL, r18
+    cpc YH, r19
+    brsh CF3_OK_60
+    jmp COMPILE_ABORT
+CF3_OK_60:
+    lds r18, compile_loop_depth
+    tst r18
+    brne CF_SAFE_LOOP_ACTIVE
+    jmp COMPILE_ABORT
+CF_SAFE_LOOP_ACTIVE:
     dec r18
     lsl r18
     ldi XL, low(compile_loop_heads)
     ldi XH, high(compile_loop_heads)
     add XL, r18
-    clr r19
-    adc XH, r19
-    ld r22, X+                 ; address of current loop's head cell
-    ld r23, X
-    ; Save the head-cell address across the two compilation calls.
-    push r22
-    push r23
-    movw XL, r22
-    ld r22, X+                 ; previous LEAVE chain head
-    ld r23, X
-    push r22
-    push r23
-    ldi r24, low(XT_UNLOOP)
-    ldi r25, high(XT_UNLOOP)
-    rcall RAM_COMPILE_XT
-    brcs CF_LEAVE_FAIL_NEW
-    ldi r24, low(XT_BRANCH)
-    ldi r25, high(XT_BRANCH)
-    rcall CF_EMIT_BRANCH        ; new operand address
-    brcs CF_LEAVE_FAIL_NEW
-    pop r23                    ; old chain head high
-    pop r22                    ; old chain head low
-    movw XL, r24
-    st X+, r22                 ; link to previous LEAVE
-    st X, r23
-    pop r23                    ; loop head cell address high
-    pop r22                    ; low
-    movw XL, r22
-    st X+, r24                 ; replace chain head with new operand
-    st X, r25
-    clc
-    ret
-CF_LEAVE_FAIL_NEW:
-    pop r23
-    pop r22
-    pop r23
-    pop r22
-CF_LEAVE_NO_FRAME:
-    sec
-    ret
-
-; LOOP/+LOOP ( orig-or-zero dest leave-head -- )
-COMPILE_LOOP:
-    ldi r20, low(XT_LOOP_RUNTIME)
-    ldi r21, high(XT_LOOP_RUNTIME)
-    rjmp CF_COMPILE_COUNTED_LOOP
-COMPILE_PLUS_LOOP:
-    ldi r20, low(XT_PLUS_LOOP_RUNTIME)
-    ldi r21, high(XT_PLUS_LOOP_RUNTIME)
-CF_COMPILE_COUNTED_LOOP:
-    push r20
-    push r21
-    lds r18, stack_depth
-    cpi r18, 3
-    brsh CF_LOOP_HAS_DEST
-    pop r21
-    pop r20
-    sec
-    ret
-CF_LOOP_HAS_DEST:
-    rcall POP_CELL              ; LEAVE chain head
-    push r24
-    push r25
-    rcall POP_CELL              ; loop body destination
-    push r24
-    push r25
-    pop r25                     ; body destination high
-    pop r24                     ; body destination low
-    pop r21                     ; leave head high
-    pop r20                     ; leave head low
-    ; Save both across the XT compiler, which can clobber r20..r23.
-    push r20                    ; leave head low
-    push r21                    ; leave head high
-    push r24                    ; body destination low
-    push r25                    ; body destination high
-    ; The runtime XT is the pair saved at entry, below these four bytes.
-    ; Recover runtime XT via hardware stack without disturbing saved cells.
-    pop r25                    ; body destination high
-    pop r24                    ; body destination low
-    pop r21                    ; leave head high
-    pop r20                    ; leave head low
-    pop r23                    ; runtime XT high
-    pop r22                    ; runtime XT low
-    push r20
-    push r21
-    push r24
-    push r25
-    movw r24, r22
-    rcall RAM_COMPILE_XT
-    brcs CF_LOOP_COMPILE_FAIL
-    pop r25                    ; body destination
-    pop r24
-    rcall CF_COMPILE_DEST
-    brcs CF_LOOP_FAIL_POP
-    rcall POP_CELL              ; ?DO placeholder (or zero)
-    brcs CF_LOOP_FAIL_POP
+    adc XH, ZERO
+    ld r18, X+
+    ld r19, X
+    movw ZL, YL
+    sbiw ZL, 2
+    cp ZL, r18
+    cpc ZH, r19
+    breq CF_SAFE_LOOP_MATCH
+    jmp COMPILE_ABORT
+CF_SAFE_LOOP_MATCH:
+    ld r17, -Y
+    ld r16, -Y
+    ld r15, -Y
+    ld r14, -Y
+    ldi r22, low(CF3_RESUME_61)
+    ldi r23, high(CF3_RESUME_61)
+    jmp RAM_COMPILE_XT_CONT
+CF3_RESUME_61:
+    brcc CF3_OK_62
+    jmp COMPILE_ABORT
+CF3_OK_62:
+    movw r24, r14
+    ldi r22, low(CF3_RESUME_63)
+    ldi r23, high(CF3_RESUME_63)
+    jmp CF_COMPILE_DEST
+CF3_RESUME_63:
+    brcc CF3_OK_64
+    jmp COMPILE_ABORT
+CF3_OK_64:
+    ld r25, -Y
+    ld r24, -Y
     mov r18, r24
     or r18, r25
-    breq CF_LOOP_PATCH_LEAVES
-    rcall CF_PATCH
-    brcs CF_LOOP_FAIL_POP
-CF_LOOP_PATCH_LEAVES:
-    pop r27                    ; chain head high
-    pop r26                    ; chain head low
+    breq CF_LOOP_LEAVE_NEXT
+    ldi r22, low(CF3_RESUME_65)
+    ldi r23, high(CF3_RESUME_65)
+    jmp CF_PATCH
+CF3_RESUME_65:
+    brcc CF3_OK_66
+    jmp COMPILE_ABORT
+CF3_OK_66:
 CF_LOOP_LEAVE_NEXT:
-    mov r18, r26
-    or r18, r27
+    mov r18, r16
+    or r18, r17
     breq CF_LOOP_PATCH_DONE
-    ; Save the original operand address BEFORE X+ increments XL.
-    ; Otherwise CF_PATCH writes at operand+1 and corrupts the branch.
+    movw XL, r16
+    ld r16, X+
+    ld r17, X
     movw r24, r26
-    movw XL, r26
-    ld r22, X+
-    ld r23, X
-    push r22
-    push r23
-    rcall CF_PATCH
-    brcs CF_LOOP_LEAVE_FAIL
-    pop r27
-    pop r26
+    sbiw r24, 1
+    ldi r22, low(CF3_RESUME_67)
+    ldi r23, high(CF3_RESUME_67)
+    jmp CF_PATCH
+CF3_RESUME_67:
+    brcc CF3_OK_68
+    jmp COMPILE_ABORT
+CF3_OK_68:
     rjmp CF_LOOP_LEAVE_NEXT
-CF_LOOP_LEAVE_FAIL:
-    pop r23
-    pop r22
-    sec
-    ret
 CF_LOOP_PATCH_DONE:
     lds r18, compile_loop_depth
     tst r18
-    breq CF_LOOP_PATCH_DEPTH_FAIL
+    brne CF3_OK_69
+    jmp COMPILE_ABORT
+CF3_OK_69:
     dec r18
     sts compile_loop_depth, r18
-    clc
-    ret
-CF_LOOP_PATCH_DEPTH_FAIL:
-    sec
-    ret
-CF_LOOP_FAIL_POP:
-    pop r25
-    pop r24
-    sec
-    ret
-CF_LOOP_COMPILE_FAIL:
-    pop r25
-    pop r24
-    pop r21
-    pop r20
-    sec
-    ret
+    jmp INTERPRET_NEXT
 
-; Convert SRAM destination to trampoline Flash BYTE address, then compile.
-; This is used by BEGIN/UNTIL/AGAIN/REPEAT and counted LOOP back-edges.
-CF_COMPILE_DEST:
-.if TARGET_MCU == 328
-    cpi r25, high(RAM_DICT_BASE)
-    brlo CF_LOOP_FAIL
-.else
-    cpi r25, 0x30
-    brlo CF_LOOP_FAIL
-.endif
-    cpi r25, high(RAM_DICT_END)
-    brsh CF_LOOP_FAIL
-.if TARGET_MCU == 328
-    subi r24, low(-RAM_XT_OFFSET)
-    sbci r25, high(-RAM_XT_OFFSET)
-.endif
-    lsl r24
-    rol r25
-    rcall RAM_COMPILE_XT
-    ret
-CF_LOOP_FAIL:
-    sec
-    ret
-
- ; Inline operands use mirrored RAM byte IP 0x6000..0x6FFF (+4 per cell),
+ ; Inline operands use mirrored RAM byte IP 0x0C00..0x0FFF (+4 per cell),
 ; or actual Flash byte IP (+2 per cell). Flash branch targets are
 ; absolute Flash BYTE addresses, matching NEXT's representation.
-INLINE_SKIP_CELL:
-    movw r24, r2
-    mov r18, r3
-    andi r18, 0xF0
-    cpi r18, 0x60
-    brne ISC_FLASH
-    adiw r24, 4
-    rjmp ISC_DONE
-ISC_FLASH:
-    adiw r24, 2
-ISC_DONE:
-    movw r2, r24
-    ret
+INLINE_SKIP_NEXT:
+    ; Offset 0 = Flash (+2 bytes), offset 1 = mirrored RAM (+4 bytes).
+    ; No operand memory access is needed when skipping a cell.
+    mov r24, INLINE_OFFSET
+    inc r24
+    lsl r24
+    add r2, r24
+    adc r3, ZERO
+    jmp NEXT
 
 BRANCH_RUNTIME:
-    mov r18, r3
-    andi r18, 0xF0
-    cpi r18, 0x60
-    brne BRANCH_FROM_FLASH
-    ; Original SRAM branch operand, byte address stored in SRAM.
-    movw r24, r2
-    lsr r25
-    ror r24
-.if TARGET_MCU == 328
-    subi r24, low(RAM_XT_OFFSET)
-    sbci r25, high(RAM_XT_OFFSET)
-.endif
-    movw XL, r24
-    ld r18, X+
-    ld r19, X
-    movw r2, r18
+    ; Select by the trampoline-supplied offset, never by address range.
+    ldi ZL, low(BRANCH_READ_SELECT)
+    ldi ZH, high(BRANCH_READ_SELECT)
+    add ZL, INLINE_OFFSET
+    adc ZH, ZERO
+    ijmp
+BRANCH_READ_SELECT:
+    rjmp BRANCH_FROM_FLASH
+    rjmp BRANCH_FROM_RAM
+BRANCH_FROM_RAM:
+    movw XL, r2
+    lsr XH
+    ror XL
+    andi XL, 0xFE
+    ld r24, X+
+    ld r25, X
+    ; Stored destinations retain the original even mirrored byte format.
+    adiw r24, 2
+    movw r2, r24
     jmp NEXT
 BRANCH_FROM_FLASH:
     movw ZL, r2
@@ -2085,21 +2137,28 @@ BRANCH_FROM_FLASH:
 ; without creating a return-stack frame. Otherwise skip the inline
 ; forward operand and enter the same runtime as DO.
 QDO_RUNTIME:
-    lds r18, stack_depth
-    cpi r18, 2
+    ldi r18, high(data_stack+4)
+    cpi YL, low(data_stack+4)
+    cpc YH, r18
     brsh QDO_HAVE_ARGS
     jmp WORD_UNDERFLOW_NEXT
 QDO_HAVE_ARGS:
-    call POP_CELL
-    movw r12, r24             ; start
-    call POP_CELL
-    movw r14, r24             ; limit
+    ld r13, -Y                ; start high
+    ld r12, -Y
+    ld r15, -Y                ; limit high
+    ld r14, -Y
     cp r12, r14
     cpc r13, r15
     brne QDO_ENTER
     jmp BRANCH_RUNTIME       ; inline forward target
 QDO_ENTER:
-    call INLINE_SKIP_CELL
+    ; Advance past the inline target before creating the frame.
+    mov r24, INLINE_OFFSET
+    inc r24
+    lsl r24
+    add r2, r24
+    adc r3, ZERO
+    clr INLINE_OFFSET
     movw r26, FRP_L
     cpi r27, high(return_stack)
     brne DO_RSTACK_FULL
@@ -2108,8 +2167,9 @@ QDO_ENTER:
     rjmp DO_PUSH_FRAME
 
 DO_RUNTIME:
-    lds r18, stack_depth
-    cpi r18, 2
+    ldi r18, high(data_stack+4)
+    cpi YL, low(data_stack+4)
+    cpc YH, r18
     brsh DO_HAVE_ARGS
     jmp WORD_UNDERFLOW_NEXT
 DO_HAVE_ARGS:
@@ -2120,10 +2180,10 @@ DO_HAVE_ARGS:
     cpi r26, 0xFC
     brsh DO_RSTACK_FULL
     ; Start is topmost data cell, followed by limit.
-    call POP_CELL
-    movw r12, r24
-    call POP_CELL
-    movw r14, r24
+    ld r13, -Y
+    ld r12, -Y
+    ld r15, -Y
+    ld r14, -Y
 DO_PUSH_FRAME:
     movw r26, FRP_L
     st X+, r12
@@ -2133,15 +2193,16 @@ DO_PUSH_FRAME:
     movw FRP_L, r26
     jmp NEXT
 DO_RSTACK_FULL:
-    jmp WORD_OVERFLOW_NEXT
+    jmp RETURN_OVERFLOW_NEXT
 
 ; +LOOP ( n -- ) advances the innermost index by a signed cell.
 ; Crossing is detected by the sign change of (index - limit), in
 ; 16-bit modular arithmetic. This handles positive and negative steps,
 ; including increments that do not land exactly on the limit.
 PLUS_LOOP_RUNTIME:
-    lds r18, stack_depth
-    tst r18
+    ldi r18, high(data_stack+0)
+    cpi YL, low(data_stack+0)
+    cpc YH, r18
     brne PLUS_LOOP_HAS_STEP
     jmp WORD_UNDERFLOW_NEXT
 PLUS_LOOP_HAS_STEP:
@@ -2150,16 +2211,14 @@ PLUS_LOOP_HAS_STEP:
     brne PLUS_LOOP_FRAME_PRESENT
     cpi XL, 4
     brsh PLUS_LOOP_FRAME_PRESENT
-    jmp WORD_UNDERFLOW_NEXT
+    jmp RETURN_UNDERFLOW_NEXT
 PLUS_LOOP_FRAME_PRESENT:
-    call POP_CELL
-    movw r22, r24             ; signed increment
-    movw XL, FRP_L
-    sbiw XL, 4
-    ld r24, X+               ; old index
-    ld r25, X+
-    ld r20, X+               ; limit
-    ld r21, X
+    ld r23, -Y                ; signed increment high
+    ld r22, -Y                ; X still holds FRP
+    ld r21, -X               ; limit high
+    ld r20, -X
+    ld r25, -X               ; old index high
+    ld r24, -X
     movw r18, r24
     sub r18, r20
     sbc r19, r21             ; old index - limit
@@ -2172,8 +2231,7 @@ PLUS_LOOP_FRAME_PRESENT:
     eor r16, r19             ; bit 7 changes when limit crossed
     sbrc r16, 7
     jmp LOOP_FINISHED
-    ; Save new index at beginning of current frame.
-    sbiw XL, 3
+    ; X already points to the beginning of the current frame.
     st X+, r24
     st X, r25
     jmp BRANCH_RUNTIME
@@ -2186,19 +2244,17 @@ LOOP_RUNTIME:
     brne LOOP_FRAME_PRESENT
     cpi r26, 4
     brsh LOOP_FRAME_PRESENT
-    jmp WORD_UNDERFLOW_NEXT
+    jmp RETURN_UNDERFLOW_NEXT
 LOOP_FRAME_PRESENT:
-    sbiw r26, 4
-    ld r24, X+
-    ld r25, X+
+    ld r21, -X
+    ld r20, -X
+    ld r25, -X
+    ld r24, -X
     adiw r24, 1
-    ld r20, X+
-    ld r21, X
     cp r24, r20
     cpc r25, r21
     breq LOOP_FINISHED
-    ; Write updated index back to the frame's first cell.
-    sbiw r26, 3
+    ; X already points to the frame's first cell.
     st X+, r24
     st X, r25
     jmp BRANCH_RUNTIME
@@ -2207,130 +2263,63 @@ LOOP_FINISHED:
     movw r26, FRP_L
     sbiw r26, 4
     movw FRP_L, r26
-    call INLINE_SKIP_CELL
-    jmp NEXT
+    jmp INLINE_SKIP_NEXT
 
 ZBRANCH_RUNTIME:
-    call POP_CELL
-    brcs ZBRANCH_UNDERFLOW
-    mov r18, r24
-    or r18, r25
+    ldi r16, high(data_stack)
+    cpi YL, low(data_stack)
+    cpc YH, r16
+    breq ZBRANCH_UNDERFLOW
+    ld r25, -Y
+    ld r24, -Y
+    or r24, r25
     brne ZBRANCH_NOT_ZERO
     jmp BRANCH_RUNTIME
 ZBRANCH_NOT_ZERO:
-    call INLINE_SKIP_CELL
-    jmp NEXT
+    jmp INLINE_SKIP_NEXT
 ZBRANCH_UNDERFLOW:
     jmp WORD_UNDERFLOW_NEXT
 
-; CREATE is a parsing word: consume the next name from the input line.
-IS_CREATE:
-    lds r18, token_len
-    cpi r18, 6
-    brne IC_NO
-    ldi ZL, low(token)
-    ldi ZH, high(token)
-    ldi r18, 'C'
-    ld r19, Z+
-    cp r18, r19
-    brne IC_NO
-    ldi r18, 'R'
-    ld r19, Z+
-    cp r18, r19
-    brne IC_NO
-    ldi r18, 'E'
-    ld r19, Z+
-    cp r18, r19
-    brne IC_NO
-    ldi r18, 'A'
-    ld r19, Z+
-    cp r18, r19
-    brne IC_NO
-    ldi r18, 'T'
-    ld r19, Z+
-    cp r18, r19
-    brne IC_NO
-    ldi r18, 'E'
-    ld r19, Z+
-    cp r18, r19
-    brne IC_NO
-    clc
-    ret
-IC_NO:
-    sec
-    ret
-
 ; CONSTANT ( x "name" -- ): create a RAM entry that pushes x.
-IS_CONSTANT:
-    lds r18, token_len
-    cpi r18, 8
-    brne ICON_NO
-    ldi ZL, low(token)
-    ldi ZH, high(token)
-    ld r19, Z+
-    cpi r19, 'C'
-    brne ICON_NO
-    ld r19, Z+
-    cpi r19, 'O'
-    brne ICON_NO
-    ld r19, Z+
-    cpi r19, 'N'
-    brne ICON_NO
-    ld r19, Z+
-    cpi r19, 'S'
-    brne ICON_NO
-    ld r19, Z+
-    cpi r19, 'T'
-    brne ICON_NO
-    ld r19, Z+
-    cpi r19, 'A'
-    brne ICON_NO
-    ld r19, Z+
-    cpi r19, 'N'
-    brne ICON_NO
-    ld r19, Z+
-    cpi r19, 'T'
-    brne ICON_NO
-    clc
-    ret
-ICON_NO:
-    sec
-    ret
-
 CONSTANT_WORD:
     ; Require a value before consuming the name or changing dictionary.
-    lds r18, stack_depth
-    tst r18
-    breq CONST_BAD
-    rcall TOKEN_NEXT
-    brcs CONST_BAD
+    ldi r18, high(data_stack+0)
+    cpi YL, low(data_stack+0)
+    cpc YH, r18
+    brne DEF_BRANCH_166_CONSTANT_WORD
+    jmp CONST_BAD
+DEF_BRANCH_166_CONSTANT_WORD:
+    ldi r22, low(CONST_TOKEN_DONE)
+    ldi r23, high(CONST_TOKEN_DONE)
+    jmp TOKEN_NEXT_CONT
+CONST_TOKEN_DONE:
+    brcc DEF_BRANCH_298_CONSTANT_WORD
+    jmp CONST_BAD
+DEF_BRANCH_298_CONSTANT_WORD:
     lds r18, token_len
     tst r18
-    breq CONST_BAD
-    ; Align header as CREATE does.
+    brne DEF_BRANCH_352_CONSTANT_WORD
+    jmp CONST_BAD
+DEF_BRANCH_352_CONSTANT_WORD:
+    ; RAM_CREATE checks alignment and capacity before committing.
+
+    ; RAM_CREATE leaves at least four bytes for code field and value.
+    ldi ZL, low(CONST_CREATE_DONE)
+    ldi ZH, high(CONST_CREATE_DONE)
+    movw r12, ZL
+    jmp RAM_CREATE
+CONST_CREATE_DONE:
+    brcc DEF_BRANCH_878_CONSTANT_WORD
+    jmp CONST_BAD
+DEF_BRANCH_878_CONSTANT_WORD:
+    ld r25, -Y
+    ld r24, -Y
+    ; Stack depth was checked above.
     lds XL, ram_here
     lds XH, ram_here+1
-    sbrs XL, 0
-    rjmp CONST_ALIGNED
-    cpi XH, high(RAM_DICT_END)
-    brsh CONST_BAD
-    clr r18
+    ldi r18, low(RAM_DOCON)
     st X+, r18
-    sts ram_here, XL
-    sts ram_here+1, XH
-    sts ram_thread_here, XL
-    sts ram_thread_here+1, XH
-CONST_ALIGNED:
-    ; RAM_CREATE leaves at least four bytes for marker and value.
-    rcall RAM_CREATE
-    brcs CONST_BAD
-    rcall POP_CELL
-    ; POP_CELL succeeds: stack depth was checked above.
-    lds XL, ram_here
-    lds XH, ram_here+1
-    ldi r18, 0xFD
-    st X+, r18
-    ldi r18, 0xFF
+    ldi r18, high(RAM_DOCON)
     st X+, r18
     st X+, r24
     st X+, r25
@@ -2338,80 +2327,42 @@ CONST_ALIGNED:
     sts ram_here+1, XH
     sts ram_thread_here, XL
     sts ram_thread_here+1, XH
-    ret
+    jmp INTERPRET_NEXT
 CONST_BAD:
-    ldi ZL, low(MSG_UNKNOWN*2)
-    ldi ZH, high(MSG_UNKNOWN*2)
-    rcall PRINT_FLASH
-    ret
+    jmp DEFINER_COMPILE_ERROR
 
 ; VARIABLE ( "name" -- ): create a named, zero-initialised 16-bit cell.
-; Reuses the CREATE entry marker 0xFFFE, so execution returns the
+; Reuses the CREATE code field RAM_DOVAR, so execution returns the
 ; address of the cell, and @ / ! access its contents.
-IS_VARIABLE:
-    lds r18, token_len
-    cpi r18, 8
-    brne IVAR_NO
-    ldi ZL, low(token)
-    ldi ZH, high(token)
-    ld r19, Z+
-    cpi r19, 'V'
-    brne IVAR_NO
-    ld r19, Z+
-    cpi r19, 'A'
-    brne IVAR_NO
-    ld r19, Z+
-    cpi r19, 'R'
-    brne IVAR_NO
-    ld r19, Z+
-    cpi r19, 'I'
-    brne IVAR_NO
-    ld r19, Z+
-    cpi r19, 'A'
-    brne IVAR_NO
-    ld r19, Z+
-    cpi r19, 'B'
-    brne IVAR_NO
-    ld r19, Z+
-    cpi r19, 'L'
-    brne IVAR_NO
-    ld r19, Z+
-    cpi r19, 'E'
-    brne IVAR_NO
-    clc
-    ret
-IVAR_NO:
-    sec
-    ret
-
 VARIABLE_WORD:
-    rcall TOKEN_NEXT
-    brcs VAR_BAD
+    ldi r22, low(VAR_TOKEN_DONE)
+    ldi r23, high(VAR_TOKEN_DONE)
+    jmp TOKEN_NEXT_CONT
+VAR_TOKEN_DONE:
+    brcc DEF_BRANCH_123_VARIABLE_WORD
+    jmp VAR_BAD
+DEF_BRANCH_123_VARIABLE_WORD:
     lds r18, token_len
     tst r18
-    breq VAR_BAD
-    ; Align the dictionary entry, matching CREATE/CONSTANT.
+    brne DEF_BRANCH_175_VARIABLE_WORD
+    jmp VAR_BAD
+DEF_BRANCH_175_VARIABLE_WORD:
+    ; RAM_CREATE checks alignment and capacity before committing.
+
+    ; RAM_CREATE reserves space for the 2-byte code field and 2-byte cell.
+    ldi ZL, low(VAR_CREATE_DONE)
+    ldi ZH, high(VAR_CREATE_DONE)
+    movw r12, ZL
+    jmp RAM_CREATE
+VAR_CREATE_DONE:
+    brcc DEF_BRANCH_717_VARIABLE_WORD
+    jmp VAR_BAD
+DEF_BRANCH_717_VARIABLE_WORD:
     lds XL, ram_here
     lds XH, ram_here+1
-    sbrs XL, 0
-    rjmp VAR_ALIGNED
-    cpi XH, high(RAM_DICT_END)
-    brsh VAR_BAD
-    clr r18
+    ldi r18, low(RAM_DOVAR)
     st X+, r18
-    sts ram_here, XL
-    sts ram_here+1, XH
-    sts ram_thread_here, XL
-    sts ram_thread_here+1, XH
-VAR_ALIGNED:
-    ; RAM_CREATE reserves space for the 2-byte marker and 2-byte cell.
-    rcall RAM_CREATE
-    brcs VAR_BAD
-    lds XL, ram_here
-    lds XH, ram_here+1
-    ldi r18, 0xFE
-    st X+, r18
-    ldi r18, 0xFF
+    ldi r18, high(RAM_DOVAR)
     st X+, r18
     clr r18
     st X+, r18
@@ -2420,61 +2371,59 @@ VAR_ALIGNED:
     sts ram_here+1, XH
     sts ram_thread_here, XL
     sts ram_thread_here+1, XH
-    ret
+    jmp INTERPRET_NEXT
 VAR_BAD:
-    ldi ZL, low(MSG_UNKNOWN*2)
-    ldi ZH, high(MSG_UNKNOWN*2)
-    rcall PRINT_FLASH
-    ret
+    jmp DEFINER_COMPILE_ERROR
 
 ; CREATE name --  (execution of name leaves its data-field address).
-; The marker 0xFFFE distinguishes created words from colon definitions.
+; The code field contains the Flash word address RAM_DOVAR.
 CREATE_WORD:
-    rcall TOKEN_NEXT
-    brcs CW_BAD
+    ldi r22, low(CW_TOKEN_DONE)
+    ldi r23, high(CW_TOKEN_DONE)
+    jmp TOKEN_NEXT_CONT
+CW_TOKEN_DONE:
+    brcc DEF_BRANCH_118_CREATE_WORD
+    jmp CW_BAD
+DEF_BRANCH_118_CREATE_WORD:
     lds r18, token_len
     tst r18
-    breq CW_BAD
-    ; Ensure a word-aligned header after any odd ALLOT.
+    brne DEF_BRANCH_169_CREATE_WORD
+    jmp CW_BAD
+DEF_BRANCH_169_CREATE_WORD:
+    ; RAM_CREATE checks alignment and capacity before committing.
+
+    ldi ZL, low(CW_CREATE_DONE)
+    ldi ZH, high(CW_CREATE_DONE)
+    movw r12, ZL
+    jmp RAM_CREATE
+CW_CREATE_DONE:
+    brcc DEF_BRANCH_625_CREATE_WORD
+    jmp CW_BAD
+DEF_BRANCH_625_CREATE_WORD:
     lds XL, ram_here
     lds XH, ram_here+1
-    sbrs XL, 0
-    rjmp CW_ALIGNED
-    cpi XH, high(RAM_DICT_END)
-    brsh CW_BAD
-    clr r18
+    ; RAM_CREATE reserves 4 bytes for code field and minimum body.
+    ldi r18, low(RAM_DOVAR)
+    st X+, r18
+    ldi r18, high(RAM_DOVAR)
     st X+, r18
     sts ram_here, XL
     sts ram_here+1, XH
     sts ram_thread_here, XL
     sts ram_thread_here+1, XH
-CW_ALIGNED:
-    rcall RAM_CREATE
-    brcs CW_BAD
-    lds XL, ram_here
-    lds XH, ram_here+1
-    ; RAM_CREATE reserves 4 bytes for marker and minimum body.
-    ldi r18, 0xFE
-    st X+, r18
-    ldi r18, 0xFF
-    st X+, r18
-    sts ram_here, XL
-    sts ram_here+1, XH
-    sts ram_thread_here, XL
-    sts ram_thread_here+1, XH
-    ret
+    jmp INTERPRET_NEXT
 CW_BAD:
-    ldi ZL, low(MSG_UNKNOWN*2)
-    ldi ZH, high(MSG_UNKNOWN*2)
-    rcall PRINT_FLASH
-    ret
+    jmp DEFINER_COMPILE_ERROR
 
 BEGIN_COLON:
-    ; TOKEN_NEXT reads the definition name (except startup bootstrap).
+    ; TOKEN_NEXT_CONT reads the definition name (except startup bootstrap).
     lds r18, compile_mode
     cpi r18, 2
     breq BEGIN_NAME_READY
-    rcall TOKEN_NEXT
+    ldi r22, low(BEGIN_TOKEN_DONE)
+    ldi r23, high(BEGIN_TOKEN_DONE)
+    jmp TOKEN_NEXT_CONT
+BEGIN_TOKEN_DONE:
     brcc BEGIN_NAME_READY
     jmp BEGIN_FAIL
 BEGIN_NAME_READY:
@@ -2483,6 +2432,8 @@ BEGIN_NAME_READY:
     brne BEGIN_NAME_NONEMPTY
     jmp BEGIN_FAIL
 BEGIN_NAME_NONEMPTY:
+    sts compile_old_y, YL
+    sts compile_old_y+1, YH
     ; Save allocation pointer and previous latest for rollback (both pointers mirror).
     lds r18, ram_here
     sts compile_old_here, r18
@@ -2496,29 +2447,24 @@ BEGIN_NAME_NONEMPTY:
     sts compile_old_thread, r18
     lds r18, ram_thread_here+1
     sts compile_old_thread+1, r18
-    ; Align the next header if ALLOT left HERE odd.
-    lds XL, ram_here
-    lds XH, ram_here+1
-    sbrs XL, 0
-    rjmp BC_ALIGNED
-    cpi XH, high(RAM_DICT_END)
-    brsh BEGIN_FAIL
-    clr r18
-    st X+, r18
-    sts ram_here, XL
-    sts ram_here+1, XH
-    sts ram_thread_here, XL
-    sts ram_thread_here+1, XH
-BC_ALIGNED:
+    ; RAM_CREATE checks alignment and capacity before committing.
+
     ; Create the header at the current unified dictionary pointer.
-    ; RAM_CREATE ensures room for the header, entry marker and EXIT.
+    ; RAM_CREATE ensures room for the header, entry code field and EXIT.
     ; Its XT is the byte address immediately following the header.
-    rcall RAM_CREATE
-    brcs BEGIN_FAIL
+    ldi ZL, low(BEGIN_CREATE_DONE)
+    ldi ZH, high(BEGIN_CREATE_DONE)
+    movw r12, ZL
+    jmp RAM_CREATE
+BEGIN_CREATE_DONE:
+    brcc DEF_BRANCH_1579_BEGIN_COLON
+    jmp BEGIN_ALLOC_FAIL
+DEF_BRANCH_1579_BEGIN_COLON:
     lds XL, ram_thread_here
     lds XH, ram_thread_here+1
-    ldi r18, 0xFF
+    ldi r18, low(RAM_DOCOL)
     st X+, r18
+    ldi r18, high(RAM_DOCOL)
     st X+, r18
     sts ram_thread_here, XL
     sts ram_thread_here+1, XH
@@ -2528,146 +2474,100 @@ BC_ALIGNED:
     sts compile_loop_depth, r18
     ldi r18, 1
     sts compile_mode, r18
-    ret
+    jmp INTERPRET_NEXT
+BEGIN_ALLOC_FAIL:
+    ldi ZL, low(BEGIN_ROLLBACK_DONE)
+    ldi ZH, high(BEGIN_ROLLBACK_DONE)
+    movw r12, ZL
+    jmp COMPILE_ROLLBACK
+BEGIN_ROLLBACK_DONE:
+    ldi r18, 1
+    sts compile_discard, r18
+    jmp DEFINER_COMPILE_ERROR
 BEGIN_FAIL:
     ldi ZL, low(MSG_UNKNOWN*2)
     ldi ZH, high(MSG_UNKNOWN*2)
-    rcall PRINT_FLASH
-    ret
+    jmp DEFINER_ERROR_SEND
+
+DEFINER_COMPILE_ERROR:
+    lds r18, compile_dict_full
+    tst r18
+    breq DEFINER_UNKNOWN
+    ldi ZL, low(MSG_DICT_FULL*2)
+    ldi ZH, high(MSG_DICT_FULL*2)
+    rjmp DEFINER_ERROR_SEND
+DEFINER_UNKNOWN:
+    ldi ZL, low(MSG_UNKNOWN*2)
+    ldi ZH, high(MSG_UNKNOWN*2)
+DEFINER_ERROR_SEND:
+    ldi r24, low(INTERPRET_NEXT)
+    ldi r25, high(INTERPRET_NEXT)
+    jmp RADIO_ERROR_BURST
 
 READ_REG:
-    rcall CSN_LOW
+    call CSN_LOW
     mov temp, regnum
-    rcall SPI_BYTE
+    call SPI_BYTE
     ldi temp, 0xFF
-    rcall SPI_BYTE
-    rcall CSN_HIGH
+    call SPI_BYTE
+    call CSN_HIGH
     ret
 WRITE_REG:
-    rcall CSN_LOW
+    call CSN_LOW
     mov temp, regnum
     ori temp, 0x20
-    rcall SPI_BYTE
+    call SPI_BYTE
     mov temp, value
-    rcall SPI_BYTE
-    rcall CSN_HIGH
+    call SPI_BYTE
+    call CSN_HIGH
     ret
 WRITE_ADDRESS:
-    rcall CSN_LOW
+    call CSN_LOW
     mov temp, regnum
     ori temp, 0x20
-    rcall SPI_BYTE
+    call SPI_BYTE
     ldi count, 5
 ADDRESS_LOOP:
     lpm temp, Z+
-    rcall SPI_BYTE
+    call SPI_BYTE
     dec count
     brne ADDRESS_LOOP
-    rcall CSN_HIGH
+    call CSN_HIGH
     ret
 COMMAND:
-    rcall CSN_LOW
-    rcall SPI_BYTE
-    rcall CSN_HIGH
-    ret
-; MCU-dependent nRF24 hardware interface.
-; Shared packet protocol and nRF24 register configuration are above.
-RADIO_HW_INIT:
-.if TARGET_MCU == 4809
-    ldi temp, CE_MASK
-    sts PORTA_OUTCLR, temp
-    sts PORTA_DIRSET, temp
-    ldi temp, CSN_MASK
-    sts PORTE_OUTSET, temp
-    ldi temp, SPI_OUT
-    sts PORTE_DIRSET, temp
-    ldi temp, MISO_MASK
-    sts PORTE_DIRCLR, temp
-    ldi temp, 0x02
-    sts PORTMUX_TWISPIROUTEA, temp
-    ldi temp, 0x04
-    sts SPI0_CTRLB, temp
-    ldi temp, 0x21
-    sts SPI0_CTRLA, temp
-.else
-    ; ATmega328P Nano: CE=D7/PD7, CSN=D8/PB0,
-    ; MOSI=D11/PB3, MISO=D12/PB4, SCK=D13/PB5.
-    cbi PORTD, 7
-    sbi DDRD, 7
-    sbi PORTB, 0
-    sbi DDRB, 0
-    ; Hardware SS (PB2/D10) MUST remain an output to prevent
-    ; accidental loss of SPI master mode if the pin is driven low.
-    sbi PORTB, 2
-    sbi DDRB, 2
-    sbi DDRB, 3
-    sbi DDRB, 5
-    cbi DDRB, 4
-    ; SPI master, enabled, F_CPU/16; mode 0, MSB first.
-    ldi temp, (1<<SPE)|(1<<MSTR)|(1<<SPR0)
-    out SPCR, temp
-    clr temp
-    out SPSR, temp
-.endif
+    call CSN_LOW
+    call SPI_BYTE
+    call CSN_HIGH
     ret
 CE_LOW:
-.if TARGET_MCU == 4809
-    ldi r19, CE_MASK
-    sts PORTA_OUTCLR, r19
-.else
     cbi PORTD, 7
-.endif
     ret
 CE_HIGH:
-.if TARGET_MCU == 4809
-    ldi r19, CE_MASK
-    sts PORTA_OUTSET, r19
-.else
     sbi PORTD, 7
-.endif
     ret
 CSN_LOW:
-.if TARGET_MCU == 4809
-    ldi r19, CSN_MASK
-    sts PORTE_OUTCLR, r19
-.else
     cbi PORTB, 0
-.endif
     ret
 CSN_HIGH:
-.if TARGET_MCU == 4809
-    ldi r19, CSN_MASK
-    sts PORTE_OUTSET, r19
-.else
     sbi PORTB, 0
-.endif
     ret
 SPI_BYTE:
-.if TARGET_MCU == 4809
-    sts SPI0_DATA, temp
-SPI_WAIT:
-    lds r19, SPI0_INTFLAGS
-    sbrs r19, 7
-    rjmp SPI_WAIT
-    lds temp, SPI0_DATA
-.else
     out SPDR, temp
 SPI_WAIT:
     in r19, SPSR
-    sbrs r19, SPIF
+    sbrs r19, 7
     rjmp SPI_WAIT
     in temp, SPDR
-.endif
     ret
 DELAY_20US:
-    ldi r19, 140
+    ldi r19, 110
 DELAY_20US_LOOP:
     dec r19
     brne DELAY_20US_LOOP
     ret
 DELAY_MS:
-    ldi r24, low(5000)
-    ldi r25, high(5000)
+    ldi r24, low(4000)
+    ldi r25, high(4000)
 DELAY_MS_LOOP:
     sbiw r24, 1
     brne DELAY_MS_LOOP
@@ -2679,15 +2579,27 @@ ADDRESS_TX:
 ADDRESS_RX:
     .db "1Node", 0
 MESSAGE:
-    .db "Forth RF ready",13,10,0,0
+    .db "Forth RF ATmega328P v0.1f SERVO",13,10,0
 MSG_OK:
     .db " ok",13,10,0,0
+MSG_DICT_FULL:
+    .db " RAM dictionary full",13,10,0
 MSG_UNKNOWN:
     .db " ? ",0,0
 MSG_UNDER:
     .db " stack underflow",13,10,0,0
 MSG_OVER:
     .db " stack overflow",13,10,0,0
+MSG_RETURN_UNDER:
+    .db " return stack underflow",13,10,0
+MSG_RETURN_OVER:
+    .db " return stack overflow",13,10,0,0
+MSG_DIV_ZERO:
+    .db " division by zero",13,10,0
+MSG_ARITH_OVER:
+    .db " arithmetic overflow",13,10,0,0
+MSG_ALLOT_INVALID:
+    .db " invalid ALLOT size",13,10,0
 MSG_STACK:
     .db 13,10,0,0
 
@@ -2696,3 +2608,51 @@ MSG_STACK:
 DEC_POWERS:
     .dw 10000,1000,100,10,1
 
+; K4 = D5 (PD5), active low, bypasses startup. Internal pull-up enabled.
+AUTOSTART_CHECK:
+    call KEYS_INIT_HARDWARE
+    ldi ticks, 20
+    call DELAY_MS
+    sbis PIND, 5
+    jmp RESET_RF_START
+    ldi ZL, low(AUTOSTART_NAME*2)
+    ldi ZH, high(AUTOSTART_NAME*2)
+    ldi XL, low(token)
+    ldi XH, high(token)
+    ldi r17, 10
+    sts token_len, r17
+AUTOSTART_COPY:
+    lpm temp, Z+
+    st X+, temp
+    dec r17
+    brne AUTOSTART_COPY
+    st X, ZERO
+    ldi r20, low(AUTOSTART_LOOKUP_DONE)
+    ldi r21, high(AUTOSTART_LOOKUP_DONE)
+    jmp FIND_FLASH_WORD
+AUTOSTART_LOOKUP_DONE:
+    brcc AUTOSTART_RUN
+    jmp AUTOSTART_DONE
+AUTOSTART_RUN:
+    ldi temp, 1
+    sts autostart_active, temp
+    sts tib, ZERO
+    ldi r18, low(AUTOSTART_THREAD*2)
+    ldi r19, high(AUTOSTART_THREAD*2)
+    clr INLINE_OFFSET
+    movw r2, r18
+    movw ZL, r24
+AUTOSTART_EXECUTE:
+    ijmp
+AUTOSTART_THREAD:
+    .dw AUTOSTART_DONE
+AUTOSTART_DONE:
+    sts autostart_active, ZERO
+    sts token_len, ZERO
+    sts token, ZERO
+    sts tib_len, ZERO
+    sts parse_pos, ZERO
+    sts tib, ZERO
+    jmp RESET_RF_START
+AUTOSTART_NAME:
+    .db "AUTOSTARTS"

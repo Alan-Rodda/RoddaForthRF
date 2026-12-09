@@ -1,0 +1,35 @@
+# RoddaForthRF threading stress test - start after hardware reset
+> .S
+< <0>
+< ok
+> R.S
+< [ ]
+< ok
+> : SX1 7 + ;
+< ok
+> : SX2 SX1 DOUBLE 3 - ;
+< ok
+> : SX3 SX2 SX1 ;
+< ok
+> 10 SX3 .
+< 38 ok
+> : SXBLOCK 0 1000 0 DO 10 SX3 + LOOP ;
+< ok
+> SXBLOCK .
+< -27536 ok
+> : SXSTRESS 0 100 0 DO SXBLOCK + LOOP ;
+< ok
+#TIMEOUT 120000
+> SXSTRESS .
+< -1088 ok
+> SXSTRESS .
+< -1088 ok
+> SXSTRESS .
+< -1088 ok
+#TIMEOUT DEFAULT
+> .S
+< <0>
+< ok
+> R.S
+< [ ]
+< ok
