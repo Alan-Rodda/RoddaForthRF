@@ -1,0 +1,133 @@
+# Dictionary exhaustion; reset required after completion
+# Start after hardware reset; do not run suites consecutively without reset.
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok
+
+> UNUSED .
+< 2048 ok
+
+> : DOGOOD 42 ;
+< ok
+
+> UNUSED 16 - ALLOT
+< ok
+
+> UNUSED .
+< 16 ok
+
+> HERE
+< ok
+
+> : X 1 2 3 ;
+< RAM dictionary full
+< ok
+
+> HERE = .
+< -1 ok
+
+> X
+< ? ok
+
+> DOGOOD .
+< 42 ok
+
+> UNUSED .
+< 16 ok
+
+> HERE
+< ok
+
+> : Y ;
+< ok
+
+> HERE SWAP - .
+< 10 ok
+
+> UNUSED .
+< 6 ok
+
+> HERE
+< ok
+
+> VARIABLE Z
+< RAM dictionary full
+< ok
+
+> HERE = .
+< -1 ok
+
+> HERE
+< ok
+
+> 7 CONSTANT Z
+< RAM dictionary full
+< ok
+
+> 7 = . HERE = .
+< -1 -1 ok
+
+> UNUSED 1 - ALLOT
+< ok
+
+> UNUSED .
+< 1 ok
+
+> HERE 123 ,
+< RAM dictionary full
+< ok
+
+> 123 = . HERE = .
+< -1 -1 ok
+
+> 65 C,
+< ok
+
+> UNUSED .
+< 0 ok
+
+> HERE .
+< 14336 ok
+
+> 66 C,
+< RAM dictionary full
+< ok
+
+> 66 = .
+< -1 ok
+
+> 1 ALLOT
+< RAM dictionary full
+< ok
+
+> 1 = .
+< -1 ok
+
+> 0 ALLOT
+< ok
+
+> HERE .
+< 14336 ok
+
+> : Z ;
+< RAM dictionary full
+< ok
+
+> Z
+< ? ok
+
+> DOGOOD .
+< 42 ok
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok

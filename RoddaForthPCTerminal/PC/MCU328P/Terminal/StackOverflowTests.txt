@@ -1,7 +1,5 @@
 # ATmega4809 data stack boundary tests; reset before running.
 # Known HERE/UNUSED/S" inconsistencies excluded pending review.
-# SOCLEAR requires exactly 128 cells; no data stack literals.
-#TIMEOUT 120000
 
 > .S
 < <0>
@@ -14,16 +12,7 @@
 > : SOFILL 128 0 DO I LOOP ;
 < ok
 
-> : SO8 DROP DROP DROP DROP DROP DROP DROP DROP ;
-< ok
-
-> : SO16 SO8 SO8 ;
-< ok
-
-> : SO32 SO16 SO16 ;
-< ok
-
-> : SOCLEAR SO32 SO32 SO32 SO32 ;
+> : SOCLEAR 128 0 DO DROP LOOP ;
 < ok
 
 > : SOLIT 999 ;
@@ -148,5 +137,3 @@
 > .S
 < <0>
 < ok
-
-#TIMEOUT DEFAULT

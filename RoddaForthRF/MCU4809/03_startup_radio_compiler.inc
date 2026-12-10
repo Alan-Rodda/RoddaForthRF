@@ -1073,26 +1073,45 @@ PN_DIGIT:
     brsh PN_BAD
     subi temp, '0'
     mov r14, temp
-    ; n*10 = n*2 + n*8; use 16-bit scratch r12:r13
+
+    ; n*10 = n*2 + n*8
+    ; Reject unsigned overflow during multiplication.
     movw r12, r24
     lsl r24
     rol r25
+    brcs PN_BAD
     lsl r12
     rol r13
+    brcs PN_BAD
     lsl r12
     rol r13
+    brcs PN_BAD
     lsl r12
     rol r13
+    brcs PN_BAD
     add r24, r12
     adc r25, r13
+    brcs PN_BAD
+
+    ; Add digit and reject unsigned overflow.
     add r24, r14
     clr temp
     adc r25, temp
+    brcs PN_BAD
+
     ld temp, X+
     tst temp
     brne PN_DIGIT
     tst r15
     breq PN_OK
+
+    ; Negative magnitude must be <= 32768 (0x8000).
+    cpi r25, 0x80
+    brlo PN_NEGATE
+    brne PN_BAD
+    tst r24
+    brne PN_BAD
+PN_NEGATE:
     com r24
     com r25
     adiw r24, 1
@@ -2692,7 +2711,7 @@ ADDRESS_TX:
 ADDRESS_RX:
     .db "1Node", 0
 MESSAGE:
-    .db "Forth RF ATmega4809 v0.10c RF-RETRY",13,10,0
+    .db "Forth RF ATmega4809 v0.10d RF-RETRY",13,10,0
 MSG_OK:
     .db " ok",13,10,0,0
 MSG_DICT_FULL:

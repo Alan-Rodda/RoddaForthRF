@@ -1,0 +1,285 @@
+# Compiler rollback and recovery
+# Start after hardware reset; do not run suites consecutively without reset.
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok
+
+> UNUSED .
+< 2048 ok
+
+> : CTGOOD 42 ;
+< ok
+
+> CTGOOD .
+< 42 ok
+
+> HERE 123
+< ok
+
+> : CTBAD0 NOCTWORD ;
+< ? ok
+
+> 123 = . HERE = .
+< -1 -1 ok
+
+> CTBAD0
+< ? ok
+
+> CTGOOD .
+< 42 ok
+
+> HERE 123
+< ok
+
+> : CTBAD1 1 IF 2 ;
+< ? ok
+
+> 123 = . HERE = .
+< -1 -1 ok
+
+> CTBAD1
+< ? ok
+
+> CTGOOD .
+< 42 ok
+
+> HERE 123
+< ok
+
+> : CTBAD2 THEN ;
+< ? ok
+
+> 123 = . HERE = .
+< -1 -1 ok
+
+> CTBAD2
+< ? ok
+
+> CTGOOD .
+< 42 ok
+
+> HERE 123
+< ok
+
+> : CTBAD3 ELSE ;
+< ? ok
+
+> 123 = . HERE = .
+< -1 -1 ok
+
+> CTBAD3
+< ? ok
+
+> CTGOOD .
+< 42 ok
+
+> HERE 123
+< ok
+
+> : CTBAD4 UNTIL ;
+< ? ok
+
+> 123 = . HERE = .
+< -1 -1 ok
+
+> CTBAD4
+< ? ok
+
+> CTGOOD .
+< 42 ok
+
+> HERE 123
+< ok
+
+> : CTBAD5 AGAIN ;
+< ? ok
+
+> 123 = . HERE = .
+< -1 -1 ok
+
+> CTBAD5
+< ? ok
+
+> CTGOOD .
+< 42 ok
+
+> HERE 123
+< ok
+
+> : CTBAD6 WHILE ;
+< ? ok
+
+> 123 = . HERE = .
+< -1 -1 ok
+
+> CTBAD6
+< ? ok
+
+> CTGOOD .
+< 42 ok
+
+> HERE 123
+< ok
+
+> : CTBAD7 REPEAT ;
+< ? ok
+
+> 123 = . HERE = .
+< -1 -1 ok
+
+> CTBAD7
+< ? ok
+
+> CTGOOD .
+< 42 ok
+
+> HERE 123
+< ok
+
+> : CTBAD8 LOOP ;
+< ? ok
+
+> 123 = . HERE = .
+< -1 -1 ok
+
+> CTBAD8
+< ? ok
+
+> CTGOOD .
+< 42 ok
+
+> HERE 123
+< ok
+
+> : CTBAD9 +LOOP ;
+< ? ok
+
+> 123 = . HERE = .
+< -1 -1 ok
+
+> CTBAD9
+< ? ok
+
+> CTGOOD .
+< 42 ok
+
+> HERE 123
+< ok
+
+> : CTBAD10 LEAVE ;
+< ? ok
+
+> 123 = . HERE = .
+< -1 -1 ok
+
+> CTBAD10
+< ? ok
+
+> CTGOOD .
+< 42 ok
+
+> HERE 123
+< ok
+
+> : CTBAD11 BEGIN 1 ;
+< ? ok
+
+> 123 = . HERE = .
+< -1 -1 ok
+
+> CTBAD11
+< ? ok
+
+> CTGOOD .
+< 42 ok
+
+> HERE 123
+< ok
+
+> : CTBAD12 3 0 DO I ;
+< ? ok
+
+> 123 = . HERE = .
+< -1 -1 ok
+
+> CTBAD12
+< ? ok
+
+> CTGOOD .
+< 42 ok
+
+> HERE 123
+< ok
+
+> : CTBAD13 BEGIN THEN ;
+< ? ok
+
+> 123 = . HERE = .
+< -1 -1 ok
+
+> CTBAD13
+< ? ok
+
+> CTGOOD .
+< 42 ok
+
+> HERE 123
+< ok
+
+> : CTBAD14 65536 ;
+< ? ok
+
+> 123 = . HERE = .
+< -1 -1 ok
+
+> CTBAD14
+< ? ok
+
+> CTGOOD .
+< 42 ok
+
+> HERE 123
+< ok
+
+> : CTBAD15 -32769 ;
+< ? ok
+
+> 123 = . HERE = .
+< -1 -1 ok
+
+> CTBAD15
+< ? ok
+
+> CTGOOD .
+< 42 ok
+
+> HERE
+< ok
+
+> : CTGOOD 99 NOCTWORD ;
+< ? ok
+
+> HERE = .
+< -1 ok
+
+> CTGOOD .
+< 42 ok
+
+> : CTNEW 17 ;
+< ok
+
+> CTNEW .
+< 17 ok
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok

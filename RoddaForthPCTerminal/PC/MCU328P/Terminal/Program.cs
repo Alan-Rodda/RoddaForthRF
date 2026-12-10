@@ -162,7 +162,7 @@ internal static class Program
     {
            
         Console.Clear();
-        Console.WriteLine("Rodda Forth PC Terminal v0.8s RF-TRACE");
+        Console.WriteLine("Rodda Forth PC Terminal v0.8t RF-TRACE");
         if (!ClipboardReader.Clear())
             Console.WriteLine("Warning: could not clear the clipboard.");
         Console.WriteLine();
@@ -340,7 +340,12 @@ internal static class Program
                                 lineFinished.Set();
                             outputLine.Clear();
                         }
-                        else if (value != 13 && outputLine.Length < 1024) outputLine.Append((char)value);
+                        else if (value != 13)
+                        {
+                            // Keep the tail, not the beginning, for completion detection.
+                            if (outputLine.Length >= 1024) outputLine.Remove(0, 512);
+                            outputLine.Append((char)value);
+                        }
                     }
                 }
                 // Step 2: manual-input display is driven by *matched* Nano echoes.

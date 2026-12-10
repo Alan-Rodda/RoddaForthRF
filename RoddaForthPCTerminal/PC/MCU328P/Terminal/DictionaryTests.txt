@@ -1,0 +1,136 @@
+# Unified RAM dictionary and defining words
+# Start after hardware reset; do not run suites consecutively without reset.
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok
+
+> UNUSED .
+< 2048 ok
+
+> HERE .
+< 12288 ok
+
+> 0 ALLOT
+< ok
+
+> HERE .
+< 12288 ok
+
+> HERE 3 ALLOT HERE SWAP - .
+< 3 ok
+
+> HERE -1 ALLOT
+< invalid ALLOT size
+< ok
+
+> DROP HERE = .
+< -1 ok
+
+> CREATE DTBUF
+< ok
+
+> DTBUF HERE = .
+< -1 ok
+
+> 1234 ,
+< ok
+
+> DTBUF @ .
+< 1234 ok
+
+> 255 C,
+< ok
+
+> DTBUF 2 + C@ .
+< 255 ok
+
+> HERE 1 ALLOT HERE SWAP - .
+< 1 ok
+
+> VARIABLE DTV
+< ok
+
+> DTV @ .
+< 0 ok
+
+> 987 DTV ! DTV @ .
+< 987 ok
+
+> DTV 2 MOD .
+< 0 ok
+
+> 42 CONSTANT DTC
+< ok
+
+> DTC .
+< 42 ok
+
+> -32768 CONSTANT DTNEG
+< ok
+
+> DTNEG .
+< -32768 ok
+
+> : DTUSE DTC DTV @ + ;
+< ok
+
+> DTUSE .
+< 1029 ok
+
+> 77 CONSTANT DTC
+< ok
+
+> DTC .
+< 77 ok
+
+> DTUSE .
+< 1029 ok
+
+> : DTCASE 19 ;
+< ok
+
+> dtcase .
+< 19 ok
+
+> HERE UNUSED + .
+< 14336 ok
+
+> HERE
+< ok
+
+> VARIABLE
+< ? ok
+
+> HERE = .
+< -1 ok
+
+> HERE
+< ok
+
+> CREATE
+< ? ok
+
+> HERE = .
+< -1 ok
+
+> HERE
+< ok
+
+> CONSTANT
+< ? ok
+
+> HERE = .
+< -1 ok
+
+> .S
+< <0>
+< ok
+
+> R.S
+< [ ]
+< ok
