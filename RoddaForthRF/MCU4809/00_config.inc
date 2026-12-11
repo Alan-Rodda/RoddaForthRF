@@ -24,6 +24,13 @@
 .equ RAM_DICT_END = RAM_DICT_BASE + RAM_DICT_SIZE
 .equ RAM_DICT_LAST_PAGE = high(RAM_DICT_END - 1)
 
+; Flash driver writable window (physical byte addresses, end exclusive).
+.equ FLASH_DICT_BASE = 0x7100
+.equ FLASH_DICT_END = 0xA000
+.equ FLASH_PAGE_SIZE = 128
+.equ FLASH_MAP_BASE = 0x4000
+
+
 
 .def temp   = r16
 .def count  = r17

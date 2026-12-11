@@ -506,10 +506,35 @@ OUT_RAM_ADVANCE:
     rjmp OUT_RAM_BYTES
 
 ; S" runtime: inline count and packed bytes follow this XT.
-; IP is a byte address scaled by 2; SRAM address = IP/2.
+; RAM IP is mirrored; Flash IP is a physical byte address.
     ; RuntimeName for S" (two characters): pad, marker, name, length.
     .db 0, 0xA5, 0x5A, 0x53, 0x22, 2
 XT_S_QUOTE:
+    ldi ZL, low(SQ_READ_SELECT)
+    ldi ZH, high(SQ_READ_SELECT)
+    add ZL, INLINE_OFFSET
+    adc ZH, ZERO
+    clr INLINE_OFFSET
+    ijmp
+SQ_READ_SELECT:
+    rjmp SQ_RUNTIME_FLASH
+    rjmp SQ_RUNTIME_RAM
+SQ_RUNTIME_FLASH:
+    movw ZL, r2
+    lpm r14, Z+
+    lpm r15, Z+
+    movw r24, ZL
+    add r24, r14
+    adc r25, r15
+    sbrc r24, 0
+    adiw r24, 1
+    movw r2, r24
+    ; Return data-space mapped Flash address for TYPE and C@.
+    subi ZL, low(-FLASH_MAP_BASE)
+    sbci ZH, high(-FLASH_MAP_BASE)
+    movw r12, ZL
+    rjmp SQ_RUNTIME_PUSH
+SQ_RUNTIME_RAM:
     movw r24, r2
     lsr r25
     ror r24
@@ -1742,10 +1767,8 @@ SEE_SEND_RETURN_14:
     rjmp SEE_XT_RAM_PRINT
 
 SEE_XT_FLASH_START:
-    ldi r16, low(FLASH_LAST_HEADER)
-    mov r8, r16
-    ldi r16, high(FLASH_LAST_HEADER)
-    mov r9, r16
+    lds r8, flash_latest
+    lds r9, flash_latest+1
 SEE_XT_FLASH_NEXT:
     mov r18, r8
     or r18, r9
@@ -1991,3 +2014,16 @@ XT_TICKS_FETCH:
     lds r24, RTC_CNT
     lds r25, RTC_CNT+1
     jmp PUSH_CELL_NEXT
+
+; Temporary read-only persistence diagnostic.
+MakeDef "SAVE-CHECK"
+XT_SAVE_CHECK:
+    jmp SAVE_CHECK
+
+MakeDef "SAVE"
+XT_SAVE:
+    jmp SAVE_WORD
+
+MakeDef "ERASE-FLASH"
+XT_ERASE_FLASH:
+    jmp ERASE_FLASH_WORD

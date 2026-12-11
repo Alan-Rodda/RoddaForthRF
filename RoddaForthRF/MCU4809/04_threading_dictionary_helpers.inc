@@ -412,8 +412,8 @@ RAM_FIND_MISS:
     rjmp FIND_RETURN
 
 FIND_FLASH_WORD:
-    ldi r24, low(FLASH_LAST_HEADER)
-    ldi r25, high(FLASH_LAST_HEADER)
+    lds r24, flash_latest
+    lds r25, flash_latest+1
 
 FIND_ENTRY:
     ; Convert Flash word address to byte address
@@ -696,10 +696,8 @@ LDW_RAM_END_NAME:
     ldi ZH, high(LDW_RAM_NEXT)
     jmp RADIO_CHAR_CONT
 LDW_FLASH_START:
-    ldi r16, low(FLASH_LAST_HEADER)
-    mov r10, r16
-    ldi r16, high(FLASH_LAST_HEADER)
-    mov r11, r16
+    lds r10, flash_latest
+    lds r11, flash_latest+1
 LDW_FLASH_NEXT:
     mov r16, r10
     or r16, r11

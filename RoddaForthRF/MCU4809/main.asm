@@ -5,6 +5,8 @@
 .include "02_trampoline.inc"
 .include "03_startup_radio_compiler.inc"
 .include "04_threading_dictionary_helpers.inc"
+.include "flash_driver.inc"
+.include "12_flash_persistence.inc"
 .include "05_flash_primitives.inc"
 .include "07_export.inc"
 .include "09_oled_ssd1306.inc"

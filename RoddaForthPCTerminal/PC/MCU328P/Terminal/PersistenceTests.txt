@@ -1,0 +1,183 @@
+# RoddaForthRF persistence regression tests (ATmega4809 only)
+# WARNING: erases persistent user dictionary. Start after reset with empty SRAM and stacks.
+# Initial state and empty SAVE
+> ERASE-FLASH .
+< -1 ok
+
+> SAVE-CHECK .S
+< <4> 0 0 -24576 -1 ok
+
+> DROP DROP DROP DROP
+< ok
+
+> SAVE .
+< 0 ok
+
+# Multiple definitions and incremental SAVE
+> : PAAA 10 ;
+< ok
+
+> : PBBB PAAA 2 * ;
+< ok
+
+> 99 SAVE .S
+< <2> 99 0 ok
+
+> DROP DROP
+< ok
+
+> PBBB .
+< 20 ok
+
+> SAVE .
+< -1 ok
+
+> HERE .
+< 12288 ok
+
+> UNUSED .
+< 2048 ok
+
+> PAAA .
+< 10 ok
+
+> PBBB .
+< 20 ok
+
+> : PCCC PBBB 3 * ;
+< ok
+
+> SAVE .
+< -1 ok
+
+> PCCC .
+< 60 ok
+
+# Control flow and strings
+> : PIF IF 10 ELSE 20 THEN ;
+< ok
+
+> : PLOOP 0 10 0 DO I + LOOP ;
+< ok
+
+> : PQDO 0 5 5 ?DO 1 + LOOP ;
+< ok
+
+> : PPLUS 0 10 0 DO I + 2 +LOOP ;
+< ok
+
+> : PUNTIL 5 BEGIN 1 - DUP 0= UNTIL ;
+< ok
+
+> : PSTR S" Flash string" TYPE ;
+< ok
+
+> : PDOT ." Hello" ;
+< ok
+
+> : PSAVE SAVE ;
+< ok
+
+> : PERASE ERASE-FLASH ;
+< ok
+
+> PSAVE .
+< 0 ok
+
+> PERASE .
+< 0 ok
+
+> ERASE-FLASH .
+< 0 ok
+
+> SAVE .
+< -1 ok
+
+> 0 PIF .
+< 20 ok
+
+> 1 PIF .
+< 10 ok
+
+> PLOOP .
+< 45 ok
+
+> PQDO .
+< 0 ok
+
+> PPLUS .
+< 20 ok
+
+> PUNTIL .
+< 0 ok
+
+> PSTR
+< Flash string ok
+
+> PDOT
+< Hello ok
+
+> PSAVE .
+< 0 ok
+
+> PERASE .
+< 0 ok
+
+> PCCC .
+< 60 ok
+
+# Erase rejection, actual erase and reuse
+> 99 ERASE-FLASH .S
+< <2> 99 0 ok
+
+> DROP DROP
+< ok
+
+> PCCC .
+< 60 ok
+
+> ERASE-FLASH .
+< -1 ok
+
+> PAAA
+< ? ok
+
+> PCCC
+< ? ok
+
+> 21 DOUBLE .
+< 42 ok
+
+> SAVE-CHECK .S
+< <4> 0 0 -24576 -1 ok
+
+> DROP DROP DROP DROP
+< ok
+
+> : PNEW 789 ;
+< ok
+
+> SAVE .
+< -1 ok
+
+> PNEW .
+< 789 ok
+
+> ERASE-FLASH .
+< -1 ok
+
+> PNEW
+< ? ok
+
+> HERE .
+< 12288 ok
+
+> UNUSED .
+< 2048 ok
+
+> .S
+< <0> ok
+
+> R.S
+< [ ] ok
+

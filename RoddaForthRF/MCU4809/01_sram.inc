@@ -62,9 +62,21 @@ compile_dict_full: .byte 1
 compile_old_y: .byte 2
 autostart_active: .byte 1 ; startup thread in progress
 radio_ready: .byte 1 ; radio initialised and greeting sent
+flash_latest: .byte 2 ; Flash WORD address of newest header
+flash_here: .byte 2 ; Flash BYTE address of lowest saved header
+save_convert_base: .byte 2 ; batch relocation base
+save_convert_delta: .byte 2 ; Flash header minus RAM header
+save_convert_body: .byte 2 ; first RAM thread token
+save_convert_mode: .byte 1 ; 0 idle, 1 validate, 2 page output
+save_batch_count: .byte 1
+save_batch_index: .byte 1
+save_batch_base: .byte 2
+save_batch_end: .byte 2
+save_batch_page: .byte 2
 .org 0x2B00
 data_stack: .byte 256
 .org 0x2C00
 return_stack: .byte 256
 .org 0x2D00
+save_page_buffer: .byte 128 ; page staging for SAVE
 ; Unallocated region; headers and bodies share RAM_DICT_BASE..RAM_DICT_END-1.

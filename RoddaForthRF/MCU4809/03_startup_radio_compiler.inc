@@ -1,5 +1,13 @@
 .org 0x0100
 RESET:
+    ; Keep interrupt vectors at the start of Flash.
+    ; Required when BOOTEND is non-zero.
+    lds r16, CPUINT_CTRLA
+    ori r16, 0x40
+    ldi r17, 0xD8
+    out CPU_CCP, r17
+    sts CPUINT_CTRLA, r16
+
     clr ZERO
     ldi temp, high(RAMEND)
     out CPU_SPH, temp
@@ -70,6 +78,7 @@ RTC_MS_WAIT_START:
     brne RTC_MS_WAIT_START
     jmp INIT_RAM_DICTIONARY
 RESET_DICTIONARY_READY:
+    call INIT_FLASH_DICTIONARY
     ; SPI/TWI routing is also needed by standalone peripheral applications.
     ldi temp, 0x02
     sts PORTMUX_TWISPIROUTEA, temp
@@ -2711,7 +2720,7 @@ ADDRESS_TX:
 ADDRESS_RX:
     .db "1Node", 0
 MESSAGE:
-    .db "Forth RF ATmega4809 v0.10d RF-RETRY",13,10,0
+    .db "Forth RF ATmega4809 v0.11a FLASH-SAVE",13,10,0
 MSG_OK:
     .db " ok",13,10,0,0
 MSG_DICT_FULL:
